@@ -126,7 +126,7 @@ try {
                     if(-not (Is-Owned $tunnelRecord)){break}
                     try {
                         $health=Invoke-RestMethod -Uri ($public+'/mirrormaze/health') -TimeoutSec 5
-                        if($health.service -eq 'mirrormaze' -and $health.protocol -eq 1){$healthy=$true;break}
+                        if($health.service -eq 'mirrormaze' -and $health.protocol -eq 2){$healthy=$true;break}
                     } catch {}
                     Start-Sleep -Seconds 3
                 }
@@ -138,7 +138,7 @@ try {
                         $prior=Get-Content -LiteralPath $manifestFile -Raw|ConvertFrom-Json
                         if($prior.owner -ne $owner){throw 'Refusing to replace another owner''s discovery manifest.'}
                     }
-                    Save-JsonAtomic $manifestFile @{owner=$owner;protocol=1;endpoint=$endpoint;transport='wss';room_capacity=$health.room_capacity;generation=[guid]::NewGuid().ToString();updated_utc=[datetime]::UtcNow.ToString('o');temporary_transport=$true}
+                    Save-JsonAtomic $manifestFile @{owner=$owner;protocol=2;endpoint=$endpoint;transport='wss';room_capacity=$health.room_capacity;generation=[guid]::NewGuid().ToString();updated_utc=[datetime]::UtcNow.ToString('o');temporary_transport=$true}
                     Save-JsonAtomic $stateFile @{owner=$owner;state='online';supervisor=$supervisorRecord;server=$serviceRecord;tunnel=$tunnelRecord;port=$Port;endpoint=$endpoint;discovery='https://discovery.chilloutgamestudio.com/mirrormaze.json'}
                 } else {Stop-Owned $tunnelRecord;$tunnelRecord=$null}
             } else {Stop-Owned $tunnelRecord;$tunnelRecord=$null}

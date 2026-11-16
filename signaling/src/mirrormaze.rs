@@ -13,7 +13,8 @@
 //!   Two players are together only when each reports the other. The server publishes the groups, and when one
 //!   group holds every player for a moment it declares the room united, then returns it to the lobby.
 //!
-//! Short events (a bonk, a call) are relayed reliably to the rest of the room as bounded number lists.
+//! Short events (a bonk, a call, a stroke of a drawing on the glass) are relayed reliably to the rest of the room
+//! as bounded number lists. The first player of a room (its host) picks the size of the maze while in the lobby.
 use axum::{extract::{ws::{Message, WebSocket, WebSocketUpgrade}, State}, routing::get, Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -21,7 +22,7 @@ use serde_json::json;
 use std::{collections::{BTreeSet, HashMap}, sync::{Arc, atomic::{AtomicU32, Ordering}}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use tokio::sync::{Mutex, mpsc, watch};
 
-const PROTOCOL: u32 = 1;
+const PROTOCOL: u32 = 2;
 const MAX_PEERS: usize = 48;
 const MAX_ROOMS: usize = 16;
 const ROOM_CAPACITY: usize = 6;
@@ -31,8 +32,9 @@ const TEXT_LIMIT: usize = 1024;
 const LOOK_LIMIT: usize = 160;
 const COUNTDOWN: Duration = Duration::from_millis(3000);
 const UNITE_HOLD: Duration = Duration::from_millis(1200);
-const UNITED_LINGER: Duration = Duration::from_secs(14);
-const EVENT_NUMBERS: usize = 8;
+const UNITED_LINGER: Duration = Duration::from_secs(24);   // the mirrors clear (5 s), the recap from above (15 s), a breath
+const EVENT_NUMBERS: usize = 40;   // a stroke: a pane, a kind and up to nineteen points
+const SIZES: u8 = 3;               // small, medium, large
 
 #[derive(Clone)]
 pub struct Shared(Arc<World>);
@@ -69,6 +71,7 @@ struct Room {
     together_since: Option<Instant>,
     round_start: Instant,
     dirty: bool,                  // the roster needs sending
+    size: u8,                     // 0..SIZES-1, chosen by the host in the lobby
 }
 
 #[derive(Deserialize)]
@@ -83,6 +86,9 @@ struct Ready { t: String, v: bool }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Near { t: String, ids: Vec<u32> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Setting { t: String, size: u8 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Event { t: String, k: String, #[serde(default)] d: Vec<f64> }
@@ -162,7 +168,7 @@ fn roster_message(inner: &Inner, code: &str, room: &Room) -> String {
         let p = &inner.peers[id];
         json!({"id":id,"name":p.name,"look":p.look,"ready":p.ready,"in":room.phase == Phase::Lobby || room.order.contains(id)})
     }).collect();
-    json!({"t":"roster","state":room.phase.label(),"host":ids.first().copied().unwrap_or(0),"seed":room.seed,"order":room.order,"players":players}).to_string()
+    json!({"t":"roster","state":room.phase.label(),"host":ids.first().copied().unwrap_or(0),"seed":room.seed,"size":room.size,"order":room.order,"players":players}).to_string()
 }
 
 async fn connection(mut socket: WebSocket, s: Shared) {
@@ -190,7 +196,7 @@ async fn connection(mut socket: WebSocket, s: Shared) {
         else {
             let now = Instant::now();
             let room = inner.rooms.entry(h.room.clone()).or_insert_with(|| Room {
-                phase: Phase::Lobby, since: now, seed: 0, order: Vec::new(), groups: Vec::new(), together_since: None, round_start: now, dirty: true });
+                phase: Phase::Lobby, since: now, seed: 0, order: Vec::new(), groups: Vec::new(), together_since: None, round_start: now, dirty: true, size: 1 });
             room.dirty = true;
             inner.peers.insert(id, Peer { room: h.room.clone(), name: name.clone(), look: h.look.clone(), ready: false, out, control, frame: None, near: Vec::new() });
             None
@@ -257,6 +263,12 @@ async fn connection(mut socket: WebSocket, s: Shared) {
                         }
                         if let Some(room) = inner.rooms.get_mut(&room_code) { room.dirty = true; }
                     }
+                } else if let Some(setting) = serde_json::from_str::<Setting>(&text).ok().filter(|v| v.t == "set" && v.size < SIZES) {
+                    // only the host, and only before the round is fixed
+                    let host = members(&inner, &room_code).first().copied() == Some(id);
+                    if let Some(room) = inner.rooms.get_mut(&room_code) {
+                        if host && room.phase == Phase::Lobby && room.size != setting.size { room.size = setting.size; room.dirty = true; }
+                    }
                 } else if let Some(near) = serde_json::from_str::<Near>(&text).ok().filter(|n| n.t == "near" && n.ids.len() <= ROOM_CAPACITY) {
                     if let Some(peer) = inner.peers.get_mut(&id) { peer.near = near.ids; }
                 } else if let Some(event) = serde_json::from_str::<Event>(&text).ok().filter(|e| e.t == "ev" && valid_event(e)) {
@@ -322,7 +334,7 @@ async fn tick(s: Shared) {
                         if all_ready {
                             room.phase = Phase::Countdown; room.since = now; room.seed = fresh_seed(&s); room.order = here.clone();
                             room.groups.clear(); room.together_since = None; room.dirty = true;
-                            outbox.push(json!({"t":"start","seed":room.seed,"order":room.order,"in_ms":COUNTDOWN.as_millis() as u64}).to_string());
+                            outbox.push(json!({"t":"start","seed":room.seed,"size":room.size,"order":room.order,"in_ms":COUNTDOWN.as_millis() as u64}).to_string());
                         }
                     },
                     Phase::Countdown => {
@@ -430,5 +442,8 @@ mod tests {
         assert!(!valid_event(&Event { t: "ev".into(), k: "Bonk!".into(), d: vec![] }));
         assert!(!valid_event(&Event { t: "ev".into(), k: "bonk".into(), d: vec![f64::NAN] }));
         assert!(!valid_event(&Event { t: "ev".into(), k: "bonk".into(), d: vec![0.0; EVENT_NUMBERS + 1] }));
+        assert!(valid_event(&Event { t: "ev".into(), k: "draw".into(), d: vec![0.5; EVENT_NUMBERS] }));
+        assert!(serde_json::from_str::<Setting>(r#"{"t":"set","size":2}"#).is_ok());
+        assert!(serde_json::from_str::<Setting>(r#"{"t":"set","size":2,"x":1}"#).is_err());
     }
 }

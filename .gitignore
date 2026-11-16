@@ -151,3 +151,4 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /.logs/
 /docs/remote-implementation/evidence/
 /signaling/static/mirrormaze.json
+/signaling/target-mirrormaze-dev/

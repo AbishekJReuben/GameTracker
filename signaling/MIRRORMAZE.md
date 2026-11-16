@@ -11,6 +11,13 @@ who they are standing with; a group counts only where both sides agree). Clients
 their movement and send a 26-byte pose 20 times a second, which the server relays.
 A connection that says nothing for 10 seconds is dropped; clients send `{"t":"ping"}`.
 
+Protocol 2 (November 2026) adds: the room's host (its lowest id) picks the maze's size in the
+lobby with `{"t":"set","size":0..2}`, and the size travels in `roster` and `start`; events may
+carry up to 40 numbers, which is a stroke of a drawing on the glass (`k: "draw"`, a pane, a side
+and up to eighteen points); and a united room lingers 24 seconds, the length of the recap the
+game plays from above. Older clients are refused at the door ("protocol"), and the manifest
+names the protocol so a client can say so before connecting.
+
 The live installation leaves the port 8080 server alone. A separate copy runs with
 `--mirrormaze-only` on loopback 8082, a dedicated quick tunnel exposes only that
 sidecar, and the static discovery server publishes its current address at
