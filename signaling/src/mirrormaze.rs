@@ -73,6 +73,7 @@ struct Room {
     groups: Vec<Vec<u32>>,
     together_since: Option<Instant>,
     round_start: Instant,
+    round_size: usize,            // how many players the round began with
     dirty: bool,                  // the roster needs sending
     size: u8,                     // 0..SIZES-1, chosen by the host in the lobby
 }
@@ -200,7 +201,7 @@ async fn connection(mut socket: WebSocket, s: Shared) {
         else {
             let now = Instant::now();
             let room = inner.rooms.entry(h.room.clone()).or_insert_with(|| Room {
-                phase: Phase::Lobby, since: now, seed: 0, order: Vec::new(), groups: Vec::new(), together_since: None, round_start: now, dirty: true, size: 1 });
+                phase: Phase::Lobby, since: now, seed: 0, order: Vec::new(), groups: Vec::new(), together_since: None, round_start: now, round_size: 0, dirty: true, size: 1 });
             room.dirty = true;
             inner.peers.insert(id, Peer { room: h.room.clone(), name: name.clone(), look: h.look.clone(), ready: false, out, control, voice, frame: None, near: Vec::new() });
             None
@@ -358,12 +359,13 @@ async fn tick(s: Shared) {
                             room.phase = Phase::Lobby; room.since = now; room.order.clear(); room.dirty = true;
                             outbox.push(json!({"t":"cancel"}).to_string());
                         } else if now.duration_since(room.since) >= COUNTDOWN {
-                            room.phase = Phase::Play; room.since = now; room.round_start = now; room.dirty = true; clear_near = true;
+                            room.phase = Phase::Play; room.since = now; room.round_start = now; room.round_size = room.order.len(); room.dirty = true; clear_near = true;
                         }
                     },
                     Phase::Play => {
                         room.order.retain(|id| here.contains(id));
-                        if room.order.is_empty() { room.phase = Phase::Lobby; room.since = now; room.dirty = true; reset_ready = true; outbox.push(json!({"t":"lobby"}).to_string()); }
+                        // nobody left, or one player left of a round that had company: there is no one to find any more
+                        if room.order.is_empty() || (room.round_size >= 2 && room.order.len() < 2) { room.order.clear(); room.groups.clear(); room.phase = Phase::Lobby; room.since = now; room.dirty = true; reset_ready = true; outbox.push(json!({"t":"lobby"}).to_string()); }
                     },
                     Phase::United => {
                         if now.duration_since(room.since) >= UNITED_LINGER {
