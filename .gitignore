@@ -142,9 +142,12 @@ src-tauri/target/release/deps/gametracker_lib.lib
 .githooks/pre-commit
 /signaling/target-hot/release
 /signaling/target-offroader/
+/signaling/target-mirrormaze/
+/signaling/mirrormaze-runtime/
 /signaling/target-offroader-roster/
 /signaling/offroader-runtime/
 /signaling/static/offroader.json
 # Local release logs, web-bundle snapshots and probe evidence: kept on disk, not in git.
 /.logs/
 /docs/remote-implementation/evidence/
+/signaling/static/mirrormaze.json

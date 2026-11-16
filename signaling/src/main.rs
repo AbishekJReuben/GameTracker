@@ -19,6 +19,7 @@
 
 mod clip;
 mod voice;
+mod mirrormaze;
 mod offroader;
 
 use axum::{
@@ -76,6 +77,14 @@ async fn main() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("offroader bind");
         println!("offroader sidecar listening on 127.0.0.1:{port}");
         axum::serve(listener, offroader::router()).await.expect("offroader serve");
+        return;
+    }
+    // The mirror-maze game's rooms, alone on loopback: the same isolation as the offroader sidecar.
+    if std::env::args().any(|a| a == "--mirrormaze-only") {
+        let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8082);
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("mirrormaze bind");
+        println!("mirrormaze sidecar listening on 127.0.0.1:{port}");
+        axum::serve(listener, mirrormaze::router()).await.expect("mirrormaze serve");
         return;
     }
     let state = AppState {
@@ -153,6 +162,7 @@ async fn main() {
         })
         .with_state(state)
         .merge(offroader::router())
+        .merge(mirrormaze::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those
         // fetches are blocked and image sync + health probes fail silently. The
