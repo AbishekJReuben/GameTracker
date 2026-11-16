@@ -15,6 +15,7 @@
 //!
 //! Short events (a bonk, a call, a stroke of a drawing on the glass) are relayed reliably to the rest of the room
 //! as bounded number lists. The first player of a room (its host) picks the size of the maze while in the lobby.
+//! Voice: a player's microphone arrives as 487-byte pieces and is passed to the rest of the room as it comes.
 use axum::{extract::{ws::{Message, WebSocket, WebSocketUpgrade}, State}, routing::get, Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -35,6 +36,7 @@ const UNITE_HOLD: Duration = Duration::from_millis(1200);
 const UNITED_LINGER: Duration = Duration::from_secs(24);   // the mirrors clear (5 s), the recap from above (15 s), a breath
 const EVENT_NUMBERS: usize = 40;   // a stroke: a pane, a kind and up to nineteen points
 const SIZES: u8 = 3;               // small, medium, large
+const VOICE_PACKET: usize = 487;   // [3][seq u16][coder state 4] + 480 bytes: 60 ms of one player's voice
 
 #[derive(Clone)]
 pub struct Shared(Arc<World>);
@@ -49,6 +51,7 @@ struct Peer {
     ready: bool,
     out: watch::Sender<Vec<u8>>,
     control: mpsc::Sender<String>,
+    voice: mpsc::Sender<Vec<u8>>,   // pieces of other players' voices, in order; a listener who falls behind loses pieces
     frame: Option<Frame>,
     near: Vec<u32>,
 }
@@ -188,6 +191,7 @@ async fn connection(mut socket: WebSocket, s: Shared) {
     let Some(name) = clean_name(&h.name, id) else { return; };
     let (out, mut latest) = watch::channel(Vec::new());
     let (control, mut control_in) = mpsc::channel::<String>(96);
+    let (voice, mut voice_in) = mpsc::channel::<Vec<u8>>(24);
     let refused = {
         let mut inner = s.0.inner.lock().await;
         let in_room = inner.peers.values().filter(|p| p.room == h.room).count();
@@ -198,7 +202,7 @@ async fn connection(mut socket: WebSocket, s: Shared) {
             let room = inner.rooms.entry(h.room.clone()).or_insert_with(|| Room {
                 phase: Phase::Lobby, since: now, seed: 0, order: Vec::new(), groups: Vec::new(), together_since: None, round_start: now, dirty: true, size: 1 });
             room.dirty = true;
-            inner.peers.insert(id, Peer { room: h.room.clone(), name: name.clone(), look: h.look.clone(), ready: false, out, control, frame: None, near: Vec::new() });
+            inner.peers.insert(id, Peer { room: h.room.clone(), name: name.clone(), look: h.look.clone(), ready: false, out, control, voice, frame: None, near: Vec::new() });
             None
         }
     };
@@ -213,6 +217,7 @@ async fn connection(mut socket: WebSocket, s: Shared) {
                 // Reliable control text goes first: a roster or a start must not wait behind pose snapshots.
                 biased;
                 text = control_in.recv() => { match text { Some(text) => Message::Text(text), None => break } },
+                piece = voice_in.recv() => { match piece { Some(bytes) => Message::Binary(bytes), None => break } },
                 changed = latest.changed() => {
                     if changed.is_err() { break; }
                     let bytes = latest.borrow_and_update().clone();
@@ -236,6 +241,17 @@ async fn connection(mut socket: WebSocket, s: Shared) {
         if tokens < 1.0 { strikes += 1; if strikes > 12 { break; } continue; } tokens -= 1.0;
         match msg {
             Message::Binary(bytes) => {
+                if bytes.len() == VOICE_PACKET && bytes[0] == 3 {
+                    // a piece of this player's voice: to everyone else in the room, with the speaker's id in front
+                    let inner = s.0.inner.lock().await;
+                    let Some(room) = inner.peers.get(&id).map(|p| p.room.clone()) else { break; };
+                    let mut out = Vec::with_capacity(bytes.len() + 2);
+                    out.push(3); out.extend_from_slice(&(id as u16).to_le_bytes()); out.extend_from_slice(&bytes[1..]);
+                    for (&other, peer) in inner.peers.iter() {
+                        if other != id && peer.room == room { let _ = peer.voice.try_send(out.clone()); }
+                    }
+                    continue;
+                }
                 let Some(frame) = decode(bytes, now, millis(&s)) else { strikes += 1; if strikes > 4 { break; } continue; };
                 let mut inner = s.0.inner.lock().await;
                 let Some(peer) = inner.peers.get_mut(&id) else { break; };
