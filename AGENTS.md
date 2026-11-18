@@ -1,5 +1,9 @@
 # GameTracker — Agent & Contributor Guide
 
+> Rock Paper Scissors gateway (2026-11-18): read `signaling/RPS.md` before operating its
+> sidecar (port 8083, `serve-rps.ps1`). Like the two below it must not restart the live port
+> 8080 service; the game's own host is run from the game's repository (`RPS/Tools/online/`).
+
 > Offroader shared-world addition (2026-10-02): read `signaling/OFFROADER.md` before
 > operating its separate sidecar. Its dedicated supervisor/manifest must not restart
 > the live port 8080 discovery/notes/voice service or touch its sessions/data.

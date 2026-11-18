@@ -21,6 +21,7 @@ mod clip;
 mod voice;
 mod mirrormaze;
 mod offroader;
+mod rps;
 
 use axum::{
     body::Bytes,
@@ -85,6 +86,14 @@ async fn main() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("mirrormaze bind");
         println!("mirrormaze sidecar listening on 127.0.0.1:{port}");
         axum::serve(listener, mirrormaze::router()).await.expect("mirrormaze serve");
+        return;
+    }
+    // The Rock Paper Scissors game's gateway to its Unreal server on this PC, alone on loopback like the two above.
+    if std::env::args().any(|a| a == "--rps-only") {
+        let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8083);
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("rps bind");
+        println!("rps sidecar listening on 127.0.0.1:{port}");
+        axum::serve(listener, rps::router()).tcp_nodelay(true).await.expect("rps serve");      // small frames, many a second: never wait to fill a packet
         return;
     }
     let state = AppState {
@@ -163,6 +172,7 @@ async fn main() {
         .with_state(state)
         .merge(offroader::router())
         .merge(mirrormaze::router())
+        .merge(rps::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those
         // fetches are blocked and image sync + health probes fail silently. The

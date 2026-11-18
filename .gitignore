@@ -152,3 +152,6 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /docs/remote-implementation/evidence/
 /signaling/static/mirrormaze.json
 /signaling/target-mirrormaze-dev/
+/signaling/target-rps/
+/signaling/rps-runtime/
+/signaling/static/rps.json
