@@ -155,3 +155,6 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/target-rps/
 /signaling/rps-runtime/
 /signaling/static/rps.json
+/signaling/target-wobblewars/
+/signaling/wobblewars-runtime/
+/signaling/static/wobblewars.json

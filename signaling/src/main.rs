@@ -22,6 +22,7 @@ mod voice;
 mod mirrormaze;
 mod offroader;
 mod rps;
+mod wobblewars;
 
 use axum::{
     body::Bytes,
@@ -94,6 +95,14 @@ async fn main() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("rps bind");
         println!("rps sidecar listening on 127.0.0.1:{port}");
         axum::serve(listener, rps::router()).tcp_nodelay(true).await.expect("rps serve");      // small frames, many a second: never wait to fill a packet
+        return;
+    }
+    // Wobble Wars' rooms (the long-necked roosters), alone on loopback like the three above.
+    if std::env::args().any(|a| a == "--wobblewars-only") {
+        let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8084);
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("wobblewars bind");
+        println!("wobblewars sidecar listening on 127.0.0.1:{port}");
+        axum::serve(listener, wobblewars::router()).tcp_nodelay(true).await.expect("wobblewars serve");   // inputs and pictures, many a second
         return;
     }
     let state = AppState {
@@ -173,6 +182,7 @@ async fn main() {
         .merge(offroader::router())
         .merge(mirrormaze::router())
         .merge(rps::router())
+        .merge(wobblewars::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those
         // fetches are blocked and image sync + health probes fail silently. The
