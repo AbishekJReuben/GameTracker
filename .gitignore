@@ -158,3 +158,5 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/target-wobblewars/
 /signaling/wobblewars-runtime/
 /signaling/static/wobblewars.json
+# The Neon Unwind playable ad: another project's build, copied in by scripts/publish-neonunwind-ad.mjs.
+/signaling/static/neonunwindad/

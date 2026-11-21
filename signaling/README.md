@@ -19,6 +19,7 @@ both `companion.html` and `quest.html`:
 |---|---|
 | `/` or `/companion` | Phone companion (mobile browser) |
 | `/quest` | Meta Quest headset (same shell + Enter VR) |
+| `/neonunwindad` | The Neon Unwind playable ad (another project's build, see below) |
 
 Immersive VR uses WebXR (`optionalFeatures` includes `layers`). The Quest client must
 present via `updateRenderState({ layers: [XRWebGLLayer] })` when layers is granted — see
@@ -27,6 +28,24 @@ present via `updateRenderState({ layers: [XRWebGLLayer] })` when layers is grant
 The server looks for the static files at `$QUEST_STATIC_DIR`, then `<exe dir>/static`,
 then the build machine's `signaling/static` — so the repo-run setup just works. The
 signaling routes (`/ws`, `/health`) always take precedence over the static fallback.
+
+### `/neonunwindad`: the Neon Unwind playable ad
+
+The ad is not built here. Its own project builds it (Arrow-Puzzle, `Tools/Playable/build.py`, which makes
+`Builds/Marketing/playable/web`: `index.html` and `b/<build>/...`) and it is copied to
+`signaling/static/neonunwindad` by `scripts/publish-neonunwind-ad.mjs` (`npm run neonunwindad:publish`). The folder
+is in `.gitignore`. Nothing in the server knows about it: it is served by the static fallback, so no rebuild and
+no restart are needed. The copy is made again:
+
+- at every start of this server (`scripts/Start-DiscoveryPublic.ps1`), so at every logon through the
+  "GameTracker Discovery" scheduled task;
+- after every client build (`npm run discovery:build` empties `signaling/static`, the ad with it);
+- by the ad's own build, each time it is rebuilt.
+
+Each build's files sit in a folder named by their content, and the page points at them by that name: Cloudflare
+and phones keep `.js`, picture and sound files for hours (`Cache-Control: max-age=14400`), and would otherwise mix
+an old build's files with a new page. The source folder is `NEONUNWIND_AD_SOURCE`, else the path in the script;
+with no build there the last copy stays. Log: `.logs/neonunwindad.log`.
 
 ## What it costs
 

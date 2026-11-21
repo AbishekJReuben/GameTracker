@@ -180,6 +180,26 @@ if (-not (Test-Path -LiteralPath (Join-Path $ClipDataDir 'clip.sqlite'))) {
   }
 }
 
+# The Neon Unwind playable ad rides on this server's static folder, at
+# /neonunwindad. It is another project's build, copied in rather than kept in
+# git, and a client build empties that folder: so every start puts it back.
+# Never fatal: discovery starts with or without the ad.
+try {
+  $adScript = Join-Path $PSScriptRoot 'publish-neonunwind-ad.mjs'
+  if ((Test-Path -LiteralPath $adScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'Neon Unwind playable ad (/neonunwindad)'
+    $adOut = cmd /c "node `"$adScript`" 2>&1"
+    if ($adOut) {
+      $adOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($adOut | Select-Object -Last 1) -as [string])
+    }
+  } else {
+    Append-DiscoveryLog -FileName 'discovery-start.log' -Message 'WARN: Neon Unwind ad not published (script or node missing)'
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: Neon Unwind ad not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)
