@@ -84,14 +84,22 @@ if($Action -eq 'Start') {
 if($existing -and $existing.owner -eq $owner -and (Is-Owned $existing.supervisor) -and $existing.supervisor.pid -ne $PID){throw 'Owned supervisor is already running.'}
 $supervisorRecord=Record-Process (Get-Process -Id $PID)
 $tunnelRecord=$null
+$endpoint=''
+$waiting=$false
 try {
     while(-not (Test-Path -LiteralPath $stopFile)) {
         if(-not (Stack-Healthy)) {
             # The stack is down (Docker not started yet, or restarting): wait for it before opening a tunnel to nothing.
             Save-JsonAtomic $stateFile @{owner=$owner;state='waiting-for-stack';supervisor=$supervisorRecord;tunnel=$tunnelRecord;port=$Port}
+            $waiting=$true
             Start-Sleep -Seconds 5
             continue
         }
+        if($waiting -and $endpoint -and (Is-Owned $tunnelRecord)) {
+            # The stack is back and the tunnel never went away: say so again (the address did not change).
+            Save-JsonAtomic $stateFile @{owner=$owner;state='online';supervisor=$supervisorRecord;tunnel=$tunnelRecord;port=$Port;endpoint=$endpoint;discovery='https://discovery.chilloutgamestudio.com/pocketrivals.json'}
+        }
+        $waiting=$false
         if(-not (Is-Owned $tunnelRecord)) {
             $tunnelLog=Join-Path $runtime 'tunnel.log'
             # An isolated quick tunnel: never inherit the named discovery tunnel's credentials.
@@ -138,6 +146,7 @@ try {
                     }
                     # The discovery server serves this file live: no restart, no credential, no session touched.
                     Save-JsonAtomic $manifestFile @{owner=$owner;protocol=1;apiBaseUrl=$public;nakamaScheme='https';nakamaHost=$hostName;nakamaPort=443;generation=[guid]::NewGuid().ToString();updated_utc=[datetime]::UtcNow.ToString('o');temporary_transport=$true}
+                    $endpoint=$public
                     Save-JsonAtomic $stateFile @{owner=$owner;state='online';supervisor=$supervisorRecord;tunnel=$tunnelRecord;port=$Port;endpoint=$public;discovery='https://discovery.chilloutgamestudio.com/pocketrivals.json'}
                 } else {Stop-Owned $tunnelRecord;$tunnelRecord=$null}
             } else {Stop-Owned $tunnelRecord;$tunnelRecord=$null}
