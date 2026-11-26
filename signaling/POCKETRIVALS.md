@@ -31,3 +31,17 @@ through the tunnel). Quick tunnels have no uptime guarantee; for a long-lived de
 
 Runtime state and logs: `signaling/pocketrivals-runtime/` (ignored by Git, like `static/pocketrivals.json`). The PC,
 Docker and the supervisor must stay running; run `Start` again after a restart or a power cut.
+
+## Admin console for clients
+
+https://discovery.chilloutgamestudio.com/pocketrivals-admin/ is the Pocket Rivals admin console, served from
+`static/pocketrivals-admin/` (ignored by Git). It reads `pocketrivals.json` next to it at every load, so it follows the
+tunnel address without a new build. Publish or update it from the Pocket Rivals repository:
+
+```powershell
+node apps/admin/scripts/publish-demo.mjs
+```
+
+It needs the same things as the game: the stack up and `serve-pocketrivals.ps1` online. Sign-in is a staff account
+plus a one-time code; on the local stack the code goes to the fakes service, not a real inbox
+(`node scripts/seed-staff.mjs code admin` in `server/nakama` prints it).
