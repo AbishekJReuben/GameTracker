@@ -200,6 +200,22 @@ try {
   Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: Neon Unwind ad not published: $_"
 }
 
+# The Game Ideas Wall (PlayStoreApps/Gap_Research) rides on the same static folder, at
+# /gameideas: copied in at every start, like the ad above. Never fatal.
+try {
+  $ideasScript = Join-Path $PSScriptRoot 'publish-gameideas.mjs'
+  if ((Test-Path -LiteralPath $ideasScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'Game Ideas Wall (/gameideas)'
+    $ideasOut = cmd /c "node `"$ideasScript`" 2>&1"
+    if ($ideasOut) {
+      $ideasOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($ideasOut | Select-Object -Last 1) -as [string])
+    }
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: Game Ideas Wall not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)

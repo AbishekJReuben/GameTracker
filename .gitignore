@@ -160,6 +160,8 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/static/wobblewars.json
 # The Neon Unwind playable ad: another project's build, copied in by scripts/publish-neonunwind-ad.mjs.
 /signaling/static/neonunwindad/
+# Game Ideas Wall: built in PlayStoreApps/Gap_Research, copied in by scripts/publish-gameideas.mjs
+/signaling/static/gameideas/
 /signaling/pocketrivals-runtime/
 /signaling/static/pocketrivals.json
 /signaling/static/pocketrivals-admin/

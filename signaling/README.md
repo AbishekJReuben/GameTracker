@@ -20,6 +20,7 @@ both `companion.html` and `quest.html`:
 | `/` or `/companion` | Phone companion (mobile browser) |
 | `/quest` | Meta Quest headset (same shell + Enter VR) |
 | `/neonunwindad` | The Neon Unwind playable ad (another project's build, see below) |
+| `/gameideas` | The Game Ideas Wall (PlayStoreApps/Gap_Research build, copied in by `scripts/publish-gameideas.mjs`; same pattern as the ad) |
 
 Immersive VR uses WebXR (`optionalFeatures` includes `layers`). The Quest client must
 present via `updateRenderState({ layers: [XRWebGLLayer] })` when layers is granted — see
