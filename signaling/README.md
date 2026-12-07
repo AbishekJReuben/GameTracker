@@ -22,6 +22,7 @@ both `companion.html` and `quest.html`:
 | `/neonunwindad` | The Neon Unwind playable ad (another project's build, see below) |
 | `/gameideas` | The Game Ideas Wall (PlayStoreApps/Gap_Research build, copied in by `scripts/publish-gameideas.mjs`; same pattern as the ad) |
 | `/cashewdemo` | The CashewSort web demo, Chillout Studio's AI cashew grader (December/CashewSort `web/dist`, copied in by `scripts/publish-cashewdemo.mjs`; same pattern) |
+| `/cashewsort` | The cashew sorting game: crowd labelling of kernel images, played as a grading table (December/CashewSort `sortgame/dist`, copied in by `scripts/publish-cashewsort.mjs`). Votes are combined per question with Dawid–Skene in `src/cashewsort.rs` (routes `/cashewsort/api/*`, data in `signaling/cashewsort-runtime`); results at `/cashewsort/admin/` with the key in `cashewsort-runtime/admin.key` |
 
 Immersive VR uses WebXR (`optionalFeatures` includes `layers`). The Quest client must
 present via `updateRenderState({ layers: [XRWebGLLayer] })` when layers is granted — see

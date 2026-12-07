@@ -23,6 +23,7 @@ mod mirrormaze;
 mod offroader;
 mod rps;
 mod wobblewars;
+mod cashewsort;
 
 use axum::{
     body::Bytes,
@@ -183,6 +184,7 @@ async fn main() {
         .merge(mirrormaze::router())
         .merge(rps::router())
         .merge(wobblewars::router())
+        .merge(cashewsort::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those
         // fetches are blocked and image sync + health probes fail silently. The

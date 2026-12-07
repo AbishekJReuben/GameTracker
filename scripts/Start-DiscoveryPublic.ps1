@@ -232,6 +232,22 @@ try {
   Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: CashewSort demo not published: $_"
 }
 
+# The cashew sorting game (December/CashewSort sortgame/dist) at /cashewsort: the pages and images ride on the same
+# static folder; its kernels' truths go to signaling/cashewsort-runtime for the cashewsort module. Never fatal.
+try {
+  $sortScript = Join-Path $PSScriptRoot 'publish-cashewsort.mjs'
+  if ((Test-Path -LiteralPath $sortScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'Cashew sorting game (/cashewsort)'
+    $sortOut = cmd /c "node `"$sortScript`" 2>&1"
+    if ($sortOut) {
+      $sortOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($sortOut | Select-Object -Last 1) -as [string])
+    }
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: cashew sorting game not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)

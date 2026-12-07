@@ -164,6 +164,10 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/static/gameideas/
 # CashewSort web demo: built in December/CashewSort (web/dist), copied in by scripts/publish-cashewdemo.mjs
 /signaling/static/cashewdemo/
+# Cashew sorting game: built in December/CashewSort (sortgame/dist), copied in by scripts/publish-cashewsort.mjs;
+# its votes, sorters, admin key and kernel truths live in cashewsort-runtime (data, never in git)
+/signaling/static/cashewsort/
+/signaling/cashewsort-runtime/
 /signaling/pocketrivals-runtime/
 /signaling/static/pocketrivals.json
 /signaling/static/pocketrivals-admin/
