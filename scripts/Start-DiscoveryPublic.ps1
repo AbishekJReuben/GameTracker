@@ -216,6 +216,22 @@ try {
   Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: Game Ideas Wall not published: $_"
 }
 
+# The CashewSort web demo (December/CashewSort web/dist) rides on the same static folder, at
+# /cashewdemo: copied in at every start, like the wall above. Never fatal.
+try {
+  $cashewScript = Join-Path $PSScriptRoot 'publish-cashewdemo.mjs'
+  if ((Test-Path -LiteralPath $cashewScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'CashewSort demo (/cashewdemo)'
+    $cashewOut = cmd /c "node `"$cashewScript`" 2>&1"
+    if ($cashewOut) {
+      $cashewOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($cashewOut | Select-Object -Last 1) -as [string])
+    }
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: CashewSort demo not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)

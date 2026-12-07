@@ -162,6 +162,8 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/static/neonunwindad/
 # Game Ideas Wall: built in PlayStoreApps/Gap_Research, copied in by scripts/publish-gameideas.mjs
 /signaling/static/gameideas/
+# CashewSort web demo: built in December/CashewSort (web/dist), copied in by scripts/publish-cashewdemo.mjs
+/signaling/static/cashewdemo/
 /signaling/pocketrivals-runtime/
 /signaling/static/pocketrivals.json
 /signaling/static/pocketrivals-admin/
