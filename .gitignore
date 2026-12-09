@@ -168,6 +168,9 @@ src-tauri/target/release/deps/gametracker_lib.lib
 # its votes, sorters, admin key and kernel truths live in cashewsort-runtime (data, never in git)
 /signaling/static/cashewsort/
 /signaling/cashewsort-runtime/
+# Chillout for SOLIDWORKS guide: December/PCDoctor/tutorial, encrypted by scripts/publish-solidworkspeedup.mjs; password + salt in the runtime folder
+/signaling/static/solidworkspeedupplugin/
+/signaling/solidworkspeedup-runtime/
 /signaling/pocketrivals-runtime/
 /signaling/static/pocketrivals.json
 /signaling/static/pocketrivals-admin/

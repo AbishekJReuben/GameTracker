@@ -23,6 +23,7 @@ both `companion.html` and `quest.html`:
 | `/gameideas` | The Game Ideas Wall (PlayStoreApps/Gap_Research build, copied in by `scripts/publish-gameideas.mjs`; same pattern as the ad) |
 | `/cashewdemo` | The CashewSort web demo, Chillout Studio's AI cashew grader (December/CashewSort `web/dist`, copied in by `scripts/publish-cashewdemo.mjs`; same pattern) |
 | `/cashewsort` | The cashew sorting game: crowd labelling of kernel images, played as a grading table (December/CashewSort `sortgame/dist`, copied in by `scripts/publish-cashewsort.mjs`). Votes are combined per question with Dawid–Skene in `src/cashewsort.rs` (routes `/cashewsort/api/*`, data in `signaling/cashewsort-runtime`); results at `/cashewsort/admin/` with the key in `cashewsort-runtime/admin.key` |
+| `/solidworkspeedupplugin` | The "Chillout for SOLIDWORKS" step-by-step guide (December/PCDoctor `tutorial`). Its pictures show a client's design, so `scripts/publish-solidworkspeedup.mjs` encrypts the page, pictures and videos (AES-256-GCM, PBKDF2 key) and publishes only a password page in plain; the password is in `signaling/solidworkspeedup-runtime/password.txt` (not in git; edit or delete it and run `npm run solidworkspeedup:publish` to change it). Copied in at every start and after client builds |
 
 Immersive VR uses WebXR (`optionalFeatures` includes `layers`). The Quest client must
 present via `updateRenderState({ layers: [XRWebGLLayer] })` when layers is granted — see

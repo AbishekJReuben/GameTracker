@@ -248,6 +248,22 @@ try {
   Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: cashew sorting game not published: $_"
 }
 
+# The "Chillout for SOLIDWORKS" guide (December/PCDoctor/tutorial), encrypted behind a password, at
+# /solidworkspeedupplugin: copied in at every start, like the pages above. Never fatal.
+try {
+  $swGuideScript = Join-Path $PSScriptRoot 'publish-solidworkspeedup.mjs'
+  if ((Test-Path -LiteralPath $swGuideScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'SOLIDWORKS guide (/solidworkspeedupplugin)'
+    $swGuideOut = cmd /c "node `"$swGuideScript`" 2>&1"
+    if ($swGuideOut) {
+      $swGuideOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($swGuideOut | Select-Object -Last 1) -as [string])
+    }
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: SOLIDWORKS guide not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)
