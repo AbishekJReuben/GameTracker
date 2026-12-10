@@ -90,7 +90,7 @@ fn valid_room(code: &str) -> bool {
 }
 /// Looks and settings are the game's own short strings: letters, digits and a few separators, nothing that could be markup.
 fn valid_blob(blob: &str, limit: usize) -> bool {
-    blob.len() <= limit && blob.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'=' | b'.' | b',' | b':' | b';'))
+    blob.len() <= limit && blob.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'=' | b'.' | b',' | b':' | b';' | b'|'))
 }
 fn valid_event(e: &Event) -> bool {
     (1..=12).contains(&e.k.len()) && e.k.bytes().all(|c| c.is_ascii_lowercase()) && e.d.len() <= EVENT_NUMBERS && e.d.iter().all(|v| v.is_finite() && v.abs() < 1.0e6)
