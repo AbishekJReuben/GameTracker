@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// Puts the TNPSC exam practice app where the discovery server serves it:
+//
+//   https://discovery.chilloutgamestudio.com/examprep
+//
+// The app is built in another folder (November/TNPSC: a single-page app in app/, its papers in
+// app/data, written by tools/build.py and tools/extract.py there). The signaling server serves
+// everything under signaling/static (its ServeDir fallback), so the app is a folder there:
+// signaling/static/examprep. It is not in git here (.gitignore) and is copied in:
+//
+//   - at every start of the discovery server (scripts/Start-DiscoveryPublic.ps1);
+//   - after every client build (npm run discovery:build empties signaling/static);
+//   - whenever the papers change: npm run examprep:publish
+//
+// Usage: node scripts/publish-examprep.mjs [TNPSC app folder]
+//   The source is the argument, else EXAMPREP_SOURCE, else the path below.
+//
+// Cloudflare and phones keep pictures and .json for hours (Cache-Control: max-age=14400), and a
+// rebuilt paper keeps its file names. So the data goes to a folder named by its content,
+// examprep/d/<version>/, and the page (served uncached) is pointed at it through its
+// <meta name="data-root">. A new version is copied to a .new folder and renamed, then the page
+// is switched; the previous version stays for visitors mid-test, older ones are removed. A power
+// cut mid-copy leaves only a .new folder, cleared on the next run. Unchanged data copies nothing.
+// It never fails its caller: a start or a client build goes on without the app.
+
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DEFAULT_SOURCE = "H:/Works/ChilloutGames/2026/November/TNPSC/app";
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dest = path.join(repo, "signaling", "static", "examprep");
+const source = path.resolve(process.argv[2] || process.env.EXAMPREP_SOURCE || DEFAULT_SOURCE);
+
+function say(message) {
+  console.log(`[examprep] ${message}`);
+  try {
+    const logs = path.join(repo, ".logs");
+    mkdirSync(logs, { recursive: true });
+    appendFileSync(path.join(logs, "examprep.log"), `${new Date().toISOString()} ${message}\n`);
+  } catch {
+    // a log that cannot be written stops nothing
+  }
+}
+
+// every data file as [relative path, size, mtime], sorted
+function listData(dir, rel = "", out = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.endsWith(".tmp") || e.name.endsWith(".new") || e.name.endsWith(".part")) continue;
+    const full = path.join(dir, e.name);
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) listData(full, r, out);
+    else {
+      const s = statSync(full);
+      out.push([r, s.size, Math.round(s.mtimeMs)]);
+    }
+  }
+  return out;
+}
+
+try {
+  const page = path.join(source, "index.html");
+  const data = path.join(source, "data");
+  if (!existsSync(page) || !existsSync(path.join(data, "index.json"))) {
+    say(`no app at ${source}; ${existsSync(path.join(dest, "index.html")) ? "still serving the last copy" : "nothing is served at /examprep"}`);
+  } else {
+    const files = listData(data).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const version = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12);
+    const dRoot = path.join(dest, "d");
+    const target = path.join(dRoot, version);
+    mkdirSync(dRoot, { recursive: true });
+    for (const name of readdirSync(dRoot)) {
+      if (name.endsWith(".new")) rmSync(path.join(dRoot, name), { recursive: true, force: true });
+    }
+    let copied = 0;
+    if (!existsSync(target)) {
+      const tmp = `${target}.new`;
+      for (const [rel] of files) {
+        const to = path.join(tmp, rel);
+        mkdirSync(path.dirname(to), { recursive: true });
+        copyFileSync(path.join(data, rel), to);
+        copied += 1;
+      }
+      renameSync(tmp, target);
+    }
+    // the page last, pointed at this version
+    let html = readFileSync(page, "utf8");
+    const meta = `<meta name="data-root" content="d/${version}/">`;
+    html = /<meta name="data-root"[^>]*>/.test(html) ? html.replace(/<meta name="data-root"[^>]*>/, meta) : html.replace("<head>", `<head>\n${meta}`);
+    writeFileSync(path.join(dest, "index.html.new"), html);
+    renameSync(path.join(dest, "index.html.new"), path.join(dest, "index.html"));
+    // keep this version and the one before it (by age); remove the rest
+    const older = readdirSync(dRoot)
+      .filter((n) => !n.endsWith(".new") && n !== version)
+      .map((n) => [n, statSync(path.join(dRoot, n)).mtimeMs])
+      .sort((a, b) => b[1] - a[1]);
+    for (const [n] of older.slice(1)) rmSync(path.join(dRoot, n), { recursive: true, force: true });
+    say(`serving the exam practice app at /examprep: data version ${version}, ${files.length} files (${copied} copied) from ${source}`);
+  }
+} catch (err) {
+  say(`not published: ${err && err.message ? err.message : err}`);
+}
