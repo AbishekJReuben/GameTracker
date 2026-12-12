@@ -9,6 +9,11 @@
 // plain. The browser decrypts after the password is typed, so the files on the server (and in Cloudflare's
 // cache) are useless without it. The server needs no change: the folder is served by the static fallback.
 //
+// The add-in itself is a plain download next to it (no client data inside; the pack builder refuses a pack with a
+// client name): the newest "Chillout-add-in-setup-<date>.exe" and "Chillout add-in <date>.zip" of December/PCDoctor/dist
+// go to /solidworkspeedupplugin/download/ (the zip as Chillout-add-in-<date>.zip), so the guide and the offline
+// handover document can link to them directly.
+//
 // Password: signaling/solidworkspeedup-runtime/password.txt (made once, random; not in git). Change it by editing
 // that file (or deleting it for a new random one) and running this again. The salt next to it stays, so a
 // browser that already unlocked keeps working until the password changes.
@@ -24,7 +29,7 @@
 // so a power cut never leaves half a guide served. It never fails its caller.
 
 import { createCipheriv, createHash, pbkdf2Sync, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,6 +42,19 @@ const staticDir = path.join(repo, "signaling", "static");
 const dest = path.join(staticDir, ROUTE);
 const runtime = path.join(repo, "signaling", "solidworkspeedup-runtime");
 const source = path.resolve(process.argv[2] || process.env.SOLIDWORKSSPEEDUP_SOURCE || DEFAULT_SOURCE);
+
+// plain downloads: [file in PCDoctor/dist, name on the site]
+function downloads() {
+  const dist = path.resolve(process.env.SOLIDWORKSSPEEDUP_DIST || path.join(source, "..", "dist"));
+  const out = [];
+  if (!existsSync(dist)) return out;
+  const names = readdirSync(dist).sort();
+  const exe = names.filter((n) => /^Chillout-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)).pop();
+  const zip = names.filter((n) => /^Chillout add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)).pop();
+  if (exe) out.push([path.join(dist, exe), exe]);
+  if (zip) out.push([path.join(dist, zip), zip.replace(/ /g, "-")]);
+  return out;
+}
 
 const MIME = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm" };
 
@@ -188,6 +206,11 @@ try {
       const s = statSync(path.join(source, f));
       stampHash.update(`${f}|${s.size}|${Math.round(s.mtimeMs)}\n`);
     }
+    const dl = downloads();
+    for (const [from, name] of dl) {
+      const s = statSync(from);
+      stampHash.update(`download|${name}|${s.size}|${Math.round(s.mtimeMs)}\n`);
+    }
     const stamp = stampHash.digest("hex");
     const stampFile = path.join(dest, ".stamp");
     if (existsSync(stampFile) && readFileSync(stampFile, "utf8").trim() === stamp && existsSync(path.join(dest, "index.html"))) {
@@ -213,6 +236,8 @@ try {
       const page = encrypt(key, Buffer.from(html, "utf8"));
       const pageFile = `p-${createHash("sha256").update(page).digest("hex").slice(0, 20)}.bin`;
       writeFileSync(path.join(work, pageFile), page);
+      if (dl.length) mkdirSync(path.join(work, "download"), { recursive: true });
+      for (const [from, name] of dl) copyFileSync(from, path.join(work, "download", name));
       writeFileSync(path.join(work, "index.html"), shell(salt, pageFile));
       writeFileSync(path.join(work, ".stamp"), `${stamp}\n`);
       const old = `${dest}.old`;
@@ -225,7 +250,7 @@ try {
         throw err;
       }
       rmSync(old, { recursive: true, force: true });
-      say(`serving the guide at /${ROUTE}: encrypted page + ${refs.size} pictures and videos (${(bytes / 1048576).toFixed(1)} MB) from ${source}`);
+      say(`serving the guide at /${ROUTE}: encrypted page + ${refs.size} pictures and videos (${(bytes / 1048576).toFixed(1)} MB) from ${source}; downloads: ${dl.map((d) => d[1]).join(", ") || "none"}`);
     }
   }
 } catch (err) {
