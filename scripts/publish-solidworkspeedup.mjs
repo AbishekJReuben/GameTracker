@@ -49,10 +49,11 @@ function downloads() {
   const out = [];
   if (!existsSync(dist)) return out;
   const names = readdirSync(dist).sort();
-  const exe = names.filter((n) => /^Chillout-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)).pop();
-  const zip = names.filter((n) => /^Chillout add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)).pop();
-  if (exe) out.push([path.join(dist, exe), exe]);
-  if (zip) out.push([path.join(dist, zip), zip.replace(/ /g, "-")]);
+  // every dated build stays downloadable, so links in documents already sent keep working; pages link the newest
+  for (const n of names) {
+    if (/^Chillout-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)) out.push([path.join(dist, n), n]);
+    else if (/^Chillout add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
+  }
   return out;
 }
 
