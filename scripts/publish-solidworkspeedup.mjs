@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Puts the "Chillout for SOLIDWORKS" how-to guide where the discovery server serves it, behind a password:
+// Puts the "CADoc for SOLIDWORKS" how-to guide (the add-in was called "Chillout" before 2026-12-16) where the discovery server serves it, behind a password:
 //
 //   https://discovery.chilloutgamestudio.com/solidworkspeedupplugin/
 //
@@ -10,8 +10,8 @@
 // cache) are useless without it. The server needs no change: the folder is served by the static fallback.
 //
 // The add-in itself is a plain download next to it (no client data inside; the pack builder refuses a pack with a
-// client name): the newest "Chillout-add-in-setup-<date>.exe" and "Chillout add-in <date>.zip" of December/PCDoctor/dist
-// go to /solidworkspeedupplugin/download/ (the zip as Chillout-add-in-<date>.zip), so the guide and the offline
+// client name): every dated "CADoc-add-in-setup-<date>.exe" and "CADoc add-in <date>.zip" of December/PCDoctor/dist
+// (and the older "Chillout-..." builds) go to /solidworkspeedupplugin/download/ (a zip as CADoc-add-in-<date>.zip), so the guide and the offline
 // handover document can link to them directly.
 //
 // Password: signaling/solidworkspeedup-runtime/password.txt (made once, random; not in git). Change it by editing
@@ -51,8 +51,8 @@ function downloads() {
   const names = readdirSync(dist).sort();
   // every dated build stays downloadable, so links in documents already sent keep working; pages link the newest
   for (const n of names) {
-    if (/^Chillout-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)) out.push([path.join(dist, n), n]);
-    else if (/^Chillout add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
+    if (/^(CADoc|Chillout)-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)) out.push([path.join(dist, n), n]);
+    else if (/^(CADoc|Chillout) add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
   }
   return out;
 }
@@ -129,20 +129,20 @@ function shell(salt, pageFile) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Chillout for SOLIDWORKS - guide</title>
+<title>CADoc for SOLIDWORKS - guide</title>
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f8;color:#1c2328;font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
 .card{background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 6px 24px rgba(16,24,40,.06);padding:32px;width:min(380px,90vw)}
 h1{font-size:20px;margin:0 0 4px}p{margin:0 0 20px;color:#5d6b75;font-size:14px}
 input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #e2e6e9;border-radius:8px}
-input:focus{outline:2px solid #0e8f80;border-color:transparent}
-button{margin-top:12px;width:100%;font:inherit;font-weight:600;padding:10px;border:0;border-radius:8px;background:#0e8f80;color:#fff;cursor:pointer}
+input:focus{outline:2px solid #3349ff;border-color:transparent}
+button{margin-top:12px;width:100%;font:inherit;font-weight:600;padding:10px;border:0;border-radius:8px;background:#3349ff;color:#fff;cursor:pointer}
 button:disabled{opacity:.6;cursor:default}#msg{min-height:20px;margin-top:10px;font-size:14px;color:#b3261e}
 </style>
 </head>
 <body>
 <form class="card" id="f">
-<h1>Chillout for SOLIDWORKS</h1>
+<h1>CADoc for SOLIDWORKS</h1>
 <p>Step-by-step guide. Enter the password you were given.</p>
 <input id="pw" type="password" autocomplete="current-password" placeholder="Password" autofocus>
 <button id="go">Open the guide</button>
