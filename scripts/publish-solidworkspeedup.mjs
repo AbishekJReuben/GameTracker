@@ -51,8 +51,8 @@ function downloads() {
   const names = readdirSync(dist).sort();
   // every dated build stays downloadable, so links in documents already sent keep working; pages link the newest
   for (const n of names) {
-    if (/^(CADoc|Chillout)-add-in-setup-\d{4}-\d{2}-\d{2}\.exe$/.test(n)) out.push([path.join(dist, n), n]);
-    else if (/^(CADoc|Chillout) add-in \d{4}-\d{2}-\d{2}\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
+    if (/^(CADoc|Chillout)-add-in-setup-\d{4}-\d{2}-\d{2}[a-z]?\.exe$/.test(n)) out.push([path.join(dist, n), n]);
+    else if (/^(CADoc|Chillout) add-in \d{4}-\d{2}-\d{2}[a-z]?\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
   }
   return out;
 }
