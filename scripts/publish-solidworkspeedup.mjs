@@ -54,6 +54,10 @@ function downloads() {
     if (/^(CADoc|Chillout)-add-in-setup-\d{4}-\d{2}-\d{2}[a-z]?\.exe$/.test(n)) out.push([path.join(dist, n), n]);
     else if (/^(CADoc|Chillout) add-in \d{4}-\d{2}-\d{2}[a-z]?\.zip$/.test(n)) out.push([path.join(dist, n), n.replace(/ /g, "-")]);
   }
+  // the source for Claude on a client PC (PCDoctor tools/Make-SourcePack.ps1): AES-256 encrypted because the repository
+  // holds client data; the password is never stored here or on the site. Only the newest pack is served (about 54 MB each).
+  const packs = names.filter((n) => /^CADoc-source-\d{4}-\d{2}-\d{2}[a-z]?\.cdsrc$/.test(n));
+  if (packs.length) out.push([path.join(dist, packs[packs.length - 1]), packs[packs.length - 1]]);
   return out;
 }
 
