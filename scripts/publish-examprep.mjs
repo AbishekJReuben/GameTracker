@@ -85,6 +85,18 @@ try {
       }
       renameSync(tmp, target);
     }
+    // the app's other files next to the page (manifest, icons, the service worker sw.js), each written
+    // whole then renamed, so a power cut never leaves half a file
+    let assets = 0;
+    for (const e of readdirSync(source, { withFileTypes: true })) {
+      if (!e.isFile() || e.name === "index.html" || /\.(tmp|new|part)$/.test(e.name)) continue;
+      const from = path.join(source, e.name);
+      const to = path.join(dest, e.name);
+      if (existsSync(to) && statSync(to).size === statSync(from).size && readFileSync(to).equals(readFileSync(from))) continue;
+      copyFileSync(from, `${to}.new`);
+      renameSync(`${to}.new`, to);
+      assets += 1;
+    }
     // the page last, pointed at this version
     let html = readFileSync(page, "utf8");
     const meta = `<meta name="data-root" content="d/${version}/">`;
@@ -97,7 +109,7 @@ try {
       .map((n) => [n, statSync(path.join(dRoot, n)).mtimeMs])
       .sort((a, b) => b[1] - a[1]);
     for (const [n] of older.slice(1)) rmSync(path.join(dRoot, n), { recursive: true, force: true });
-    say(`serving the exam practice app at /examprep: data version ${version}, ${files.length} files (${copied} copied) from ${source}`);
+    say(`serving the exam practice app at /examprep: data version ${version}, ${files.length} files (${copied} copied), ${assets} app files updated, from ${source}`);
   }
 } catch (err) {
   say(`not published: ${err && err.message ? err.message : err}`);
