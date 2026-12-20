@@ -24,6 +24,7 @@ mod offroader;
 mod rps;
 mod wobblewars;
 mod cashewsort;
+mod thewaystats;
 mod examprep;
 
 use axum::{
@@ -186,6 +187,7 @@ async fn main() {
         .merge(rps::router())
         .merge(wobblewars::router())
         .merge(cashewsort::router())
+        .merge(thewaystats::router())
         .merge(examprep::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those

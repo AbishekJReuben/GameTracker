@@ -138,6 +138,8 @@ dist
 src-tauri/target/release/deps/gametracker_lib.lib
 # The Way (Gospel-walk book): October/OpusPlay the-way/dist, copied in by scripts/publish-theway.mjs
 /signaling/static/theway/
+# its readers' usage (signaling/src/thewaystats.rs): day files and the dashboard key, data never in git
+/signaling/theway-runtime/
 /signaling/target
 
 # Platform pre-commit entry (Unix copy of pre-commit.sh). Windows uses .cmd.

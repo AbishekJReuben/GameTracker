@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>The Way · readers</title>
+<style>
+:root { color-scheme: light; --surface-0: #f6f5f2; --surface-1: #ffffff; --line: #e4e2dc; --text-primary: #191919; --text-secondary: #666666; --bar: #257de0; --bar-soft: #cce3fd;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface-0: #111111; --surface-1: #191919; --line: #2c2c2c; --text-primary: #efefef; --text-secondary: #9c9c9c; --bar: #338ced; --bar-soft: #1b3350; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--surface-0); color: var(--text-primary); }
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 18px; background: var(--surface-1); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 12px 0 0; }
+select, button, input { font: inherit; color: inherit; background: var(--surface-0); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+button { cursor: pointer; } button:hover { border-color: var(--bar); }
+label.chk { display: flex; gap: 6px; align-items: center; color: var(--text-secondary); }
+#status { color: var(--text-secondary); margin-left: auto; }
+main { padding: 16px 18px 60px; max-width: 1500px; margin: 0 auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .k { color: var(--text-secondary); font-size: 12.5px; }
+section { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; overflow-x: auto; }
+section h2 { font-size: 15px; margin: 0 0 4px; } section p.note { margin: 0 0 10px; color: var(--text-secondary); font-size: 12.5px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; } .grid2 section { margin-bottom: 0; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; cursor: pointer; user-select: none; }
+td.n, th.n { text-align: right; }
+tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--surface-0); } tr.on td { background: var(--bar-soft); }
+.muted { color: var(--text-secondary); } .small { font-size: 12.5px; }
+.bar { position: relative; height: 16px; min-width: 120px; } .bar i { position: absolute; left: 0; top: 3px; height: 10px; border-radius: 0 4px 4px 0; background: var(--bar); }
+.stack { display: flex; gap: 2px; height: 12px; min-width: 160px; margin-top: 3px; } .stack i { display: block; height: 12px; } .stack i:first-child { border-radius: 4px 0 0 4px; } .stack i:last-child { border-radius: 0 4px 4px 0; }
+.key { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin: 0 0 8px; } .key span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: var(--c); vertical-align: -1px; }
+.ok::before { content: '● '; color: var(--good); } .warn::before { content: '▲ '; color: var(--warning); } .bad::before { content: '■ '; color: var(--critical); }
+.tl { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.tl td { padding: 3px 8px; } .tl .t { color: var(--text-secondary); white-space: nowrap; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--surface-0); border: 1px solid var(--line); font-size: 11.5px; }
+details.sess { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; } details.sess > summary { padding: 8px 10px; cursor: pointer; } details.sess > div { padding: 0 10px 10px; max-height: 520px; overflow: auto; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; max-width: 360px; }
+#login { max-width: 420px; margin: 12vh auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+#login input { width: 100%; margin: 10px 0; }
+pre.typed { white-space: pre-wrap; margin: 0; font: inherit; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h2 style="margin-top:0">The Way · readers</h2>
+  <p class="muted">Paste the admin key. It is in <code>signaling/theway-runtime/admin.key</code> on the PC that runs discovery.</p>
+  <input id="keyIn" type="password" autocomplete="off" placeholder="admin key">
+  <button id="keyGo">Open</button> <span id="keyErr" class="muted"></span>
+</div>
+<div id="app" hidden>
+<header>
+  <h1>The Way · readers</h1>
+  <select id="range" aria-label="Time range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="0">Everything</option></select>
+  <label class="chk"><input type="checkbox" id="hideMine"> Hide my own devices</label>
+  <button id="reload">Refresh</button>
+  <a id="raw" class="small muted" href="#" download="theway-events.jsonl">Download raw</a>
+  <span id="status"></span>
+</header>
+<main>
+  <div class="tiles" id="tiles"></div>
+  <section><h2>Readers</h2><p class="note">One row per device. The name is the one they gave in the book. Click a row for every session step by step.</p><div id="people"></div></section>
+  <section id="detail" hidden></section>
+  <div class="grid2">
+    <section><h2>How far people get</h2><p class="note">Devices that reached each step, in this time range.</p><div id="funnel"></div></section>
+    <section><h2>Where time goes</h2><p class="note">Time on each leaf while the page was on screen, all readers together.</p><div id="leaves"></div></section>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <section><h2>What gets pressed</h2><p class="note">Buttons by their name, and taps on the paper itself.</p><div id="taps"></div></section>
+    <section><h2>Smoothness by device</h2><p class="note">Share of frames by how long each took. 60 fps is a frame in 17 ms.</p><div class="key"><span style="--c:var(--good)">≤ 20 ms</span><span style="--c:var(--warning)">≤ 27</span><span style="--c:var(--serious)">≤ 36</span><span style="--c:var(--critical)">longer</span></div><div id="perf"></div></section>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <section><h2>Opening time</h2><p class="note">Seconds from the link to each moment of the opening, per visit (median per device).</p><div id="marks"></div></section>
+    <section><h2>Voices heard</h2><div id="voices"></div></section>
+  </div>
+  <section style="margin-top:16px"><h2>What was typed</h2><p class="note">The last text in each field, when the reader left it.</p><div id="typed"></div></section>
+  <section><h2>Errors</h2><div id="errors"></div></section>
+</main>
+</div>
+<div id="tip"></div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const KEYS = 'theway-stats.key', MINE = 'theway-stats.mine';
+let key = localStorage.getItem(KEYS) || new URLSearchParams(location.search).get('key') || '';
+let mine = new Set(JSON.parse(localStorage.getItem(MINE) || '[]'));
+let DATA = null, picked = null;
+
+const dur = (ms) => { ms = Math.max(0, ms || 0); const s = Math.round(ms / 1000); if (s < 60) return `${s}s`; const m = Math.floor(s / 60); if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`; return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const median = (a) => { a = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null; };
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function deviceName(h) {
+  if (!h) return 'unknown device';
+  const ua = h.ua || '';
+  let os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) || (/Macintosh/.test(ua) && h.touch > 1) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : (h.platform || '?');
+  const iosV = ua.match(/OS (\d+)[_.](\d+)/), andV = ua.match(/Android (\d+)/);
+  if (os === 'iPhone' || os === 'iPad') os += iosV ? ` iOS ${iosV[1]}.${iosV[2]}` : '';
+  else if (os === 'Android') os += h.os ? ` ${h.os.split('.')[0]}` : andV ? ` ${andV[1]}` : '';
+  const br = /CriOS/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /EdgA?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /OPR\//.test(ua) ? 'Opera' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+  return [h.model, os, br].filter(Boolean).join(' · ');
+}
+
+// ---- the raw lines into sessions and devices
+function build(lines) {
+  const sessions = new Map();
+  for (const L of lines) {
+    const p = L.p; if (!p || !p.s) continue;
+    let s = sessions.get(p.s);
+    if (!s) sessions.set(p.s, s = { id: p.s, d: p.d, t0: p.t0, build: p.b, cc: L.cc, ip: L.ip, ev: [], shown: 0, lastAt: 0, seqs: new Set() });
+    if (s.seqs.has(p.q)) continue; s.seqs.add(p.q);
+    s.shown = Math.max(s.shown, p.shown || 0); s.lastAt = Math.max(s.lastAt, L.at);
+    for (const e of p.e || []) s.ev.push({ t: p.t0 + e[0], k: e[1], a: e.slice(2) });
+  }
+  const devices = new Map();
+  for (const s of sessions.values()) {
+    s.ev.sort((a, b) => a.t - b.t);
+    s.hello = (s.ev.find((e) => e.k === 'hello') || {}).a?.[0] || null;
+    const mes = s.ev.filter((e) => e.k === 'me'); s.me = mes.length ? mes[mes.length - 1].a[0] : null;
+    s.end = Math.max(s.lastAt, s.ev.length ? s.ev[s.ev.length - 1].t : s.t0);
+    // time on each leaf, counting only while the page was on screen
+    s.leaves = []; let cur = null, hidden = false;
+    const close = (t) => { if (cur && !hidden) cur.ms += t - cur.from; };
+    for (const e of s.ev) {
+      if (e.k === 'leaf') { close(e.t); cur = { id: e.a[0], mode: e.a[1], where: e.a[2], at: e.t, from: e.t, ms: 0 }; s.leaves.push(cur); }
+      else if (e.k === 'hide') { close(e.t); hidden = true; }
+      else if (e.k === 'show') { hidden = false; if (cur) cur.from = e.t; }
+      else if (e.k === 'bye') { close(e.t); hidden = true; }
+    }
+    if (!hidden) close(s.end);
+    let d = devices.get(s.d);
+    if (!d) devices.set(s.d, d = { id: s.d, sessions: [], hello: null, me: null, cc: s.cc, ip: s.ip });
+    d.sessions.push(s);
+  }
+  for (const d of devices.values()) {
+    d.sessions.sort((a, b) => a.t0 - b.t0);
+    for (const s of d.sessions) { if (s.hello) d.hello = s.hello; if (s.me) d.me = s.me; if (s.cc) d.cc = s.cc; if (s.ip) d.ip = s.ip; }
+    d.first = d.sessions[0].t0; d.last = Math.max(...d.sessions.map((s) => s.end));
+    d.shown = d.sessions.reduce((a, s) => a + s.shown, 0);
+    d.days = new Set(d.sessions.map((s) => ymd(new Date(s.t0)))).size;
+    d.name = (d.me && d.me.name) || '';
+    const opens = d.sessions.map((s) => s.hello && s.hello.marks && (s.hello.marks.open || s.hello.marks.settled)).filter(Boolean);
+    d.open = median(opens);
+    const pf = d.sessions.flatMap((s) => s.ev.filter((e) => e.k === 'perf'));
+    d.frames = [0, 0, 0, 0, 0]; d.worst = 0; d.longTasks = 0;
+    for (const e of pf) { e.a[1].forEach((v, i) => d.frames[i] += v); d.worst = Math.max(d.worst, e.a[2]); d.longTasks += e.a[4] || 0; }
+    d.avgFrame = median(pf.map((e) => e.a[3]));
+    d.errors = d.sessions.reduce((a, s) => a + s.ev.filter((e) => e.k === 'err').length, 0);
+  }
+  return { sessions, devices };
+}
+
+function shownDevices() { return [...DATA.devices.values()].filter((d) => !($('hideMine').checked && mine.has(d.id))); }
+
+// ---- small renderers
+const barCell = (v, max, label) => `<td class="n">${esc(label ?? v)}</td><td><div class="bar"><i style="width:${max ? Math.max(2, v / max * 100) : 0}%"></i></div></td>`;
+function stack(f) {
+  const n = f.reduce((a, b) => a + b, 0); if (!n) return '<span class="muted">no frames</span>';
+  const c = ['var(--good)', 'var(--warning)', 'var(--serious)', 'var(--critical)', 'var(--critical)'];
+  const parts = [f[0], f[1], f[2], f[3] + f[4]];
+  return `<div class="stack" data-tip="${esc(parts.map((v, i) => `${['≤20 ms', '≤27 ms', '≤36 ms', 'longer'][i]}: ${(v / n * 100).toFixed(1)}%`).join('<br>'))}">${parts.map((v, i) => v ? `<i style="flex:${v};background:${c[i]}"></i>` : '').join('')}</div>`;
+}
+const smooth = (f) => { const n = f.reduce((a, b) => a + b, 0); return n ? f[0] / n * 100 : null; };
+function sortable(el) {
+  el.querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; state.sort = state.sort === k ? `-${k}` : k; render(); });
+}
+const state = { sort: '-last' };
+
+function render() {
+  if (!DATA) return;
+  const devs = shownDevices(), sessions = devs.flatMap((d) => d.sessions);
+  const shown = devs.reduce((a, d) => a + d.shown, 0), frames = devs.reduce((a, d) => d.frames.map((v, i) => a[i] + v), [0, 0, 0, 0, 0]);
+  const opens = sessions.map((s) => s.hello && s.hello.marks && (s.hello.marks.open || s.hello.marks.settled)).filter(Boolean);
+  const sm = smooth(frames), errs = devs.reduce((a, d) => a + d.errors, 0);
+  $('tiles').innerHTML = [
+    [devs.length, 'readers (devices)'], [devs.filter((d) => d.name).length, 'gave a name'], [sessions.length, 'visits'], [dur(shown), 'time with the book open'],
+    [devs.length ? dur(shown / devs.length) : '–', 'per reader'], [opens.length ? `${(median(opens) / 1000).toFixed(1)}s` : '–', 'median opening'],
+    [sm == null ? '–' : `${sm.toFixed(0)}%`, 'frames at 60 fps'], [errs, 'errors'],
+  ].map(([v, k]) => `<div class="tile"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
+
+  // readers
+  const rows = devs.map((d) => ({ d, name: d.name || '', device: deviceName(d.hello), sessions: d.sessions.length, days: d.days, shown: d.shown, last: d.last, first: d.first, done: d.me ? d.me.done : 0, open: d.open, smooth: smooth(d.frames), errors: d.errors, lang: d.me ? d.me.lang : '' }));
+  const k = state.sort.replace('-', ''), dir = state.sort.startsWith('-') ? -1 : 1;
+  rows.sort((a, b) => ((a[k] ?? -1) > (b[k] ?? -1) ? 1 : (a[k] ?? -1) < (b[k] ?? -1) ? -1 : 0) * dir);
+  $('people').innerHTML = `<table><thead><tr><th data-k="name">Name</th><th data-k="device">Device</th><th>Where</th><th data-k="lang">Lang</th><th data-k="sessions" class="n">Visits</th><th data-k="days" class="n">Days</th><th data-k="shown" class="n">Time</th><th data-k="done" class="n">Stations</th><th data-k="open" class="n">Opening</th><th data-k="smooth" class="n">60 fps</th><th data-k="errors" class="n">Errors</th><th data-k="first">First seen</th><th data-k="last">Last seen</th><th>Mine</th></tr></thead><tbody>${rows.map((r) => `<tr class="pick${picked === r.d.id ? ' on' : ''}" data-id="${esc(r.d.id)}"><td>${r.name ? `<b>${esc(r.name)}</b>` : '<span class="muted">no name yet</span>'}</td><td>${esc(r.device)}<div class="muted small">${r.d.hello ? `${r.d.hello.screen.join('×')} @${+r.d.hello.dpr.toFixed(2)}x · ${r.d.hello.cores || '?'} cores${r.d.hello.memory ? ` · ${r.d.hello.memory} GB` : ''}` : ''}</div></td><td>${esc(r.d.cc || '')}<div class="muted small">${esc(r.d.ip || '')}</div></td><td>${esc(r.lang)}</td><td class="n">${r.sessions}</td><td class="n">${r.days}</td><td class="n">${dur(r.shown)}</td><td class="n">${r.done}</td><td class="n">${r.open ? `${(r.open / 1000).toFixed(1)}s` : '–'}</td><td class="n">${r.smooth == null ? '–' : `<span class="${r.smooth > 90 ? 'ok' : r.smooth > 70 ? 'warn' : 'bad'}">${r.smooth.toFixed(0)}%</span>`}</td><td class="n">${r.errors ? `<span class="bad">${r.errors}</span>` : 0}</td><td class="small">${when(r.first)}</td><td class="small">${when(r.last)}</td><td><input type="checkbox" class="mine" ${mine.has(r.d.id) ? 'checked' : ''} aria-label="This is my own device"></td></tr>`).join('')}</tbody></table>`;
+  sortable($('people'));
+  $('people').querySelectorAll('tr.pick').forEach((tr) => tr.onclick = (e) => {
+    if (e.target.classList.contains('mine')) { const id = tr.dataset.id; e.target.checked ? mine.add(id) : mine.delete(id); localStorage.setItem(MINE, JSON.stringify([...mine])); render(); return; }
+    picked = picked === tr.dataset.id ? null : tr.dataset.id; render(); if (picked) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  renderDetail();
+
+  // funnel
+  const steps = [
+    ['Opened the link', () => true],
+    ['The book finished opening', (d) => d.sessions.some((s) => s.hello)],
+    ['Turned a leaf', (d) => d.sessions.some((s) => s.leaves.length > 1)],
+    ['Gave a name', (d) => !!d.name],
+    ['Started a walk', (d) => d.sessions.some((s) => s.ev.some((e) => (e.k === 'mode' && e.a[0] === 'walk') || e.a.some((x) => typeof x === 'string' && x.startsWith('walk:'))))],
+    ['Finished a station', (d) => d.me && d.me.done > 0],
+    ['Came back another day', (d) => d.days > 1],
+    ['Five stations or more', (d) => d.me && d.me.done >= 5],
+  ];
+  const fmax = devs.length;
+  $('funnel').innerHTML = `<table>${steps.map(([n, f]) => { const v = devs.filter(f).length; return `<tr><td>${n}</td>${barCell(v, fmax, `${v}${fmax ? ` · ${Math.round(v / fmax * 100)}%` : ''}`)}</tr>`; }).join('')}</table>`;
+
+  // leaves
+  const lv = new Map();
+  for (const d of devs) for (const s of d.sessions) for (const l of s.leaves) { const q = lv.get(l.id) || { id: l.id, where: l.where, ms: 0, visits: 0, who: new Set() }; q.ms += l.ms; q.visits++; q.who.add(d.id); if (l.where) q.where = l.where; lv.set(l.id, q); }
+  const lvs = [...lv.values()].sort((a, b) => b.ms - a.ms).slice(0, 40), lmax = lvs.length ? lvs[0].ms : 0;
+  $('leaves').innerHTML = lvs.length ? `<table><thead><tr><th>Leaf</th><th class="n">Visits</th><th class="n">Readers</th><th class="n">Time</th><th></th></tr></thead>${lvs.map((q) => `<tr><td>${esc(q.where || q.id)}<div class="muted small">${esc(q.id)}</div></td><td class="n">${q.visits}</td><td class="n">${q.who.size}</td>${barCell(q.ms, lmax, dur(q.ms))}</tr>`).join('')}</table>` : '<p class="muted">Nothing yet.</p>';
+
+  // taps
+  const tp = new Map();
+  for (const d of devs) for (const s of d.sessions) for (const e of s.ev) {
+    let name = null;
+    if (e.k === 'tap') name = e.a[0] || e.a[1] || '(unnamed button)';
+    else if (e.k === 'tapp') name = `tap on the paper · ${e.a[e.a.length - 2] || ''}`;
+    else if (e.k === 'drag') name = 'drag (turning a leaf)';
+    if (!name) continue;
+    const q = tp.get(name) || { name, n: 0, who: new Set() }; q.n++; q.who.add(d.id); tp.set(name, q);
+  }
+  const tps = [...tp.values()].sort((a, b) => b.n - a.n).slice(0, 40), tmax = tps.length ? tps[0].n : 0;
+  $('taps').innerHTML = tps.length ? `<table><thead><tr><th>What</th><th class="n">Readers</th><th class="n">Times</th><th></th></tr></thead>${tps.map((q) => `<tr><td>${esc(q.name)}</td><td class="n">${q.who.size}</td>${barCell(q.n, tmax)}</tr>`).join('')}</table>` : '<p class="muted">Nothing yet.</p>';
+
+  // perf
+  const pd = devs.filter((d) => d.frames.some(Boolean)).sort((a, b) => (smooth(a.frames) ?? 0) - (smooth(b.frames) ?? 0));
+  $('perf').innerHTML = pd.length ? `<table><thead><tr><th>Reader</th><th>Frames</th><th class="n">Typical</th><th class="n">Worst</th><th class="n">Long tasks</th></tr></thead>${pd.map((d) => `<tr><td>${esc(d.name || '—')}<div class="muted small">${esc(deviceName(d.hello))}${d.hello && d.hello.gpu ? ` · ${esc(d.hello.gpu)}` : ''}</div></td><td>${stack(d.frames)}</td><td class="n">${d.avgFrame ? `${d.avgFrame} ms` : '–'}</td><td class="n">${d.worst ? `${d.worst} ms` : '–'}</td><td class="n">${d.longTasks}</td></tr>`).join('')}</table>` : '<p class="muted">No frames yet.</p>';
+
+  // marks
+  const md = devs.filter((d) => d.sessions.some((s) => s.hello && s.hello.marks));
+  const allMarks = new Set(md.flatMap((d) => d.sessions.flatMap((s) => Object.keys((s.hello && s.hello.marks) || {}))));
+  const at = (m) => median(md.flatMap((d) => d.sessions.map((s) => s.hello && s.hello.marks && s.hello.marks[m])));
+  const cols = [...allMarks].sort((a, b) => at(a) - at(b)).filter((m, i, a) => a.length <= 9 || ['script', 'cover', 'world', 'alive', 'open', 'settled'].includes(m));
+  $('marks').innerHTML = md.length ? `<table><thead><tr><th>Reader</th><th class="n">Visits</th>${cols.map((c) => `<th class="n">${esc(c)}</th>`).join('')}<th>Network</th></tr></thead>${md.map((d) => { const ss = d.sessions.filter((s) => s.hello && s.hello.marks); return `<tr><td>${esc(d.name || '—')}<div class="muted small">${esc(deviceName(d.hello))}</div></td><td class="n">${ss.length}</td>${cols.map((c) => { const v = median(ss.map((s) => s.hello.marks[c])); return `<td class="n">${v == null ? '–' : (v / 1000).toFixed(1)}</td>`; }).join('')}<td class="small">${esc(d.hello ? [d.hello.net, d.hello.down ? `${d.hello.down} Mb/s` : '', d.hello.rtt ? `${d.hello.rtt} ms` : ''].filter(Boolean).join(' · ') : '')}</td></tr>`; }).join('')}</table>` : '<p class="muted">Nothing yet.</p>';
+
+  // voices
+  const vc = new Map();
+  for (const d of devs) for (const s of d.sessions) for (const e of s.ev) if (e.k === 'voice') { const q = vc.get(e.a[0]) || { n: 0, who: new Set() }; q.n++; q.who.add(d.id); vc.set(e.a[0], q); }
+  $('voices').innerHTML = vc.size ? `<table><thead><tr><th>Voice</th><th class="n">Readers</th><th class="n">Times started</th></tr></thead>${[...vc].map(([id, q]) => `<tr><td>${esc(id)}</td><td class="n">${q.who.size}</td><td class="n">${q.n}</td></tr>`).join('')}</table>` : '<p class="muted">No one has listened yet.</p>';
+
+  // typed
+  const ty = [];
+  for (const d of devs) for (const s of d.sessions) for (const e of s.ev) if (e.k === 'type') ty.push({ d, t: e.t, field: e.a[0], text: e.a[1] });
+  ty.sort((a, b) => b.t - a.t);
+  $('typed').innerHTML = ty.length ? `<table><thead><tr><th>When</th><th>Reader</th><th>Field</th><th>Text</th></tr></thead>${ty.slice(0, 200).map((q) => `<tr><td class="small">${when(q.t)}</td><td>${esc(q.d.name || deviceName(q.d.hello))}</td><td class="small">${esc(q.field)}</td><td><pre class="typed">${esc(q.text)}</pre></td></tr>`).join('')}</table>` : '<p class="muted">Nothing typed yet.</p>';
+
+  // errors
+  const er = [];
+  for (const d of devs) for (const s of d.sessions) for (const e of s.ev) if (e.k === 'err') er.push({ d, s, t: e.t, msg: e.a[0], at: e.a[1], stack: e.a[2] });
+  er.sort((a, b) => b.t - a.t);
+  $('errors').innerHTML = er.length ? `<table><thead><tr><th>When</th><th>Reader</th><th>Error</th><th>Where</th></tr></thead>${er.slice(0, 200).map((q) => `<tr><td class="small">${when(q.t)}</td><td>${esc(q.d.name || '—')}<div class="muted small">${esc(deviceName(q.d.hello))} · build ${esc(q.s.build)}</div></td><td>${esc(q.msg)}${q.stack ? `<details><summary class="muted small">stack</summary><pre class="small">${esc(q.stack)}</pre></details>` : ''}</td><td class="small">${esc(q.at)}</td></tr>`).join('')}</table>` : '<p class="muted ok">No errors.</p>';
+}
+
+function describe(e, s) {
+  const a = e.a;
+  switch (e.k) {
+    case 'open': return ['open', 'Opened the link'];
+    case 'hello': return ['device', `${deviceName(a[0])} · ${a[0].view.join('×')} window · ${a[0].net || '?'}${a[0].sw ? ' · kept copy (2nd visit)' : ''}`];
+    case 'me': return ['reader', `${a[0].name ? `name “${a[0].name}”` : 'no name'} · ${a[0].lang || 'en'} · ${a[0].done} stations · ${a[0].mornings} days · settings ${Object.entries(a[0].settings).map(([k, v]) => `${k}=${v}`).join(' ')}`];
+    case 'leaf': { const l = s.leaves.find((x) => x.at === e.t); return ['leaf', `${a[2] || a[0]}${a[1] ? ` <span class="tag">${esc(a[1])}</span>` : ''}${l ? ` <span class="muted">stayed ${dur(l.ms)}</span>` : ''}`, true]; }
+    case 'tap': return ['tap', `pressed “${a[0] || a[1]}”`];
+    case 'tapp': return ['tap', `tapped the paper at ${(a[1] / 10).toFixed(0)}%, ${(a[2] / 10).toFixed(0)}%`];
+    case 'drag': return ['drag', `dragged ${a[0]} px in ${a[1]} ms`];
+    case 'type': return ['typed', `${a[0]}: “${a[1]}”`];
+    case 'mode': return ['doing', `${a[0]}${a[1] ? ` at ${a[1]}` : ''}`];
+    case 'voice': return ['voice', `heard ${a[0]}`];
+    case 'perf': return ['speed', `${a[0]} frames, ${(smooth(a[1]) ?? 0).toFixed(0)}% at 60 fps, typical ${a[3]} ms, worst ${a[2]} ms${a[4] ? `, ${a[4]} long tasks` : ''}${a[6] ? `, ${a[6]} MB heap` : ''}`];
+    case 'hide': return ['away', 'Put the page away'];
+    case 'show': return ['back', 'Came back to the page'];
+    case 'bye': return ['left', 'Closed the page'];
+    case 'err': return ['error', `<span class="bad">${esc(a[0])}</span> <span class="muted">${esc(a[1])}</span>`, true];
+    default: return [e.k, JSON.stringify(a)];
+  }
+}
+
+function renderDetail() {
+  const box = $('detail');
+  const d = picked && DATA.devices.get(picked);
+  if (!d) { box.hidden = true; return; }
+  box.hidden = false;
+  const h = d.hello || {};
+  box.innerHTML = `<h2>${esc(d.name || 'No name yet')} <span class="muted small">· ${esc(deviceName(h))}</span> <button id="closeDetail" style="float:right">Close</button></h2>
+  <p class="note">Device ${esc(d.id)} · ${esc(d.cc || '')} ${esc(d.ip || '')} · ${h.screen ? `screen ${h.screen.join('×')} @${+(h.dpr || 1).toFixed(2)}x · ${h.cores} cores · ${h.memory || '?'} GB · GPU ${esc(h.gpu || '?')} · ${esc(h.tz || '')} · ${esc((h.langs || []).join(', '))}` : 'no device report yet'}${d.me ? ` · ${d.me.done} stations, ${d.me.walked} walked, ${d.me.seeds} words kept, ${d.me.notes} notes, ${d.me.gathered} treasures` : ''}</p>
+  <p class="note small">${esc(h.ua || '')}</p>
+  ${[...d.sessions].reverse().map((s, i) => `<details class="sess" ${i === 0 ? 'open' : ''}><summary><b>${when(s.t0)}</b> · ${dur(s.shown)} on screen · ${s.leaves.length} leaves · ${s.ev.filter((e) => e.k === 'tap' || e.k === 'tapp').length} taps · build ${esc(s.build)}</summary><div><table class="tl">${s.ev.map((e) => { const [k, txt, raw] = describe(e, s); return `<tr><td class="t">${clock(e.t)}</td><td class="t">+${dur(e.t - s.t0)}</td><td><span class="tag">${esc(k)}</span></td><td>${raw ? txt : esc(txt)}</td></tr>`; }).join('')}</table></div></details>`).join('')}`;
+  $('closeDetail').onclick = () => { picked = null; render(); };
+}
+
+// ---- loading
+async function load() {
+  const days = +$('range').value, from = days ? ymd(new Date(Date.now() - (days - 1) * 864e5)) : '';
+  $('status').textContent = 'Loading…';
+  const url = `/thewaystats/events?from=${from}`;
+  const r = await fetch(url, { headers: { 'X-Admin-Key': key }, cache: 'no-store' });
+  if (r.status === 401) { localStorage.removeItem(KEYS); key = ''; showLogin('That key was not right.'); return; }
+  const text = await r.text();
+  const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+  DATA = build(lines);
+  $('raw').href = URL.createObjectURL(new Blob([text], { type: 'application/x-ndjson' }));
+  $('status').textContent = `${lines.length} batches · ${(text.length / 1024).toFixed(0)} KB · updated ${clock(Date.now())}`;
+  render();
+}
+function showLogin(msg) { $('app').hidden = true; $('login').hidden = false; $('keyErr').textContent = msg || ''; $('keyIn').focus(); }
+$('keyGo').onclick = () => { key = $('keyIn').value.trim(); localStorage.setItem(KEYS, key); $('login').hidden = true; $('app').hidden = false; load(); };
+$('keyIn').onkeydown = (e) => { if (e.key === 'Enter') $('keyGo').click(); };
+$('range').onchange = load; $('reload').onclick = load; $('hideMine').onchange = render;
+$('hideMine').checked = localStorage.getItem('theway-stats.hide') === '1';
+$('hideMine').addEventListener('change', () => localStorage.setItem('theway-stats.hide', $('hideMine').checked ? '1' : '0'));
+document.addEventListener('mousemove', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'), tip = $('tip'); if (!t) { tip.style.display = 'none'; return; } tip.innerHTML = t.dataset.tip; tip.style.display = 'block'; tip.style.left = `${Math.min(innerWidth - 370, e.clientX + 14)}px`; tip.style.top = `${e.clientY + 14}px`; });
+setInterval(() => { if (key && !document.hidden && DATA) load(); }, 60000);
+if (key) { if (new URLSearchParams(location.search).get('key')) { localStorage.setItem(KEYS, key); history.replaceState(null, '', location.pathname); } $('app').hidden = false; load(); } else showLogin();
+</script>
+</body>
+</html>
