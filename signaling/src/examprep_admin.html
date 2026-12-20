@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Exam desk · usage</title>
+<style>
+:root{--bg:#f6f3ec;--card:#fffdf8;--ink:#1d1b16;--muted:#6f6a5e;--line:#e4ddcc;--pen:#2f4fa8;--ok:#2e7d4f;--bad:#b3402e;--hl:#f3d36b}
+@media (prefers-color-scheme:dark){:root{--bg:#15140f;--card:#1e1c17;--ink:#ece6d8;--muted:#9c9585;--line:#34302a;--pen:#8fa8ff;--ok:#6cc08b;--bad:#ef8a76;--hl:#8a6f1d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Tamil",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0 12px 0 0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button,select,input,.btn{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+nav button.on{background:var(--pen);color:#fff;border-color:var(--pen)}
+main{padding:16px 18px 60px;max-width:1400px;margin:0 auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font-size:24px;font-weight:650}
+.tile span{color:var(--muted);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px;overflow-x:auto}
+.card h2{font-size:15px;margin:0 0 10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--card);cursor:pointer}
+td.wrap{white-space:normal;min-width:220px}
+tr.click{cursor:pointer} tr.click:hover td{background:color-mix(in srgb,var(--pen) 8%,transparent)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .ok{color:var(--ok)} .bad{color:var(--bad)}
+.bar{display:inline-block;height:9px;border-radius:4px;background:var(--pen);vertical-align:middle;margin-right:6px}
+.chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px}
+.chart div{flex:1;background:var(--pen);border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.chart div span{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--muted);white-space:nowrap}
+.tl{font-size:13px} .tl .s{margin:10px 0 4px;font-weight:600}
+.tl .e{display:flex;gap:10px;padding:2px 0;border-bottom:1px dashed var(--line)} .tl .e time{color:var(--muted);min-width:64px;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;background:color-mix(in srgb,var(--pen) 14%,transparent);font-size:12px;margin-right:4px}
+#login{max-width:420px;margin:80px auto;text-align:center}
+#login input{width:100%;margin:12px 0}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <h1>Exam desk · usage</h1>
+  <p class="muted">Paste the admin key (signaling/examprep-runtime/admin.key).</p>
+  <input id="keyIn" type="password" autocomplete="off"><br><button class="btn" id="keyGo">Open</button>
+</div>
+<div id="dash" class="hidden">
+<header>
+  <h1>Exam desk · usage</h1>
+  <nav id="tabs"></nav>
+  <span style="flex:1"></span>
+  <select id="days"><option value="1">Today</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="90">90 days</option></select>
+  <label class="muted"><input type="checkbox" id="auto"> live</label>
+  <button class="btn" id="reload">Reload</button>
+</header>
+<main id="main"></main>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDur = ms => { const s = Math.round(ms / 1000); if (s < 60) return s + 's'; const m = Math.round(s / 60); if (m < 60) return m + 'm'; return (m / 60).toFixed(1) + 'h'; };
+const fmtT = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+const q = (arr, p) => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+const IDLE = 5 * 60e3;        // a gap longer than this between events is not counted as time in the app
+let KEY = '', EV = [], DEV = {}, SES = {}, TAB = 'overview', SEL = null;
+
+function key(){
+  const m = location.hash.match(/key=([A-Za-z0-9]+)/);
+  if (m){ localStorage.setItem('xpk', m[1]); history.replaceState(null, '', location.pathname); }
+  return localStorage.getItem('xpk') || '';
+}
+async function load(){
+  const r = await fetch('/examprep/api/admin/events?days=' + $('#days').value, { headers: { 'X-Admin-Key': KEY }, cache: 'no-store' });
+  if (r.status === 401){ localStorage.removeItem('xpk'); showLogin(); return; }
+  const text = await r.text();
+  EV = []; DEV = {}; SES = {};
+  for (const line of text.split('\n')){
+    if (!line) continue;
+    let o; try { o = JSON.parse(line); } catch(e){ continue; }
+    const b = o.b || {}, d = b.d, s = d + ':' + b.s;
+    // the client's clock may be off: shift its times so the last event lands when the batch arrived
+    const last = b.ev.length ? b.ev[b.ev.length - 1][0] : 0;
+    const skew = o.t - (b.t0 + last);
+    const fix = Math.abs(skew) > 120e3 ? skew : 0;
+    const dv = DEV[d] || (DEV[d] = { d, name: '', ua: o.ua, c: o.c, open: null, ses: new Set(), first: Infinity, last: 0 });
+    if (b.u) dv.name = b.u;
+    dv.ua = o.ua || dv.ua; dv.c = o.c || dv.c;
+    dv.ses.add(s);
+    const ss = SES[s] || (SES[s] = { id: s, d, ev: [] });
+    for (const e of b.ev){
+      const x = { t: b.t0 + e[0] + fix, type: e[1], data: e[2] || {}, d, s };
+      EV.push(x); ss.ev.push(x);
+      if (x.type === 'open') dv.open = x.data;
+      if (x.t < dv.first) dv.first = x.t;
+      if (x.t > dv.last) dv.last = x.t;
+    }
+  }
+  EV.sort((a, b) => a.t - b.t);
+  for (const s of Object.values(SES)) s.ev.sort((a, b) => a.t - b.t);
+  derive();
+  render();
+}
+// time in the app and per screen, from the order of events (hidden periods and long idle gaps do not count)
+function derive(){
+  for (const s of Object.values(SES)){
+    let active = 0, hidden = false, view = null, vStart = 0; s.views = []; s.start = s.ev[0]?.t || 0; s.end = s.ev[s.ev.length - 1]?.t || 0;
+    for (let i = 0; i < s.ev.length; i++){
+      const e = s.ev[i], prev = s.ev[i - 1];
+      if (prev && !hidden) active += Math.min(e.t - prev.t, IDLE);
+      if (e.type === 'hide'){ if (view) { s.views.push({ v: view, ms: Math.min(e.t - vStart, 30 * 60e3) }); view = null; } hidden = true; }
+      if (e.type === 'show') hidden = false;
+      if (e.type === 'view'){ if (view) s.views.push({ v: view, ms: Math.min(e.t - vStart, 30 * 60e3) }); view = e.data.v; vStart = e.t; hidden = false; }
+    }
+    if (view) s.views.push({ v: view, ms: Math.min(s.end - vStart, 30 * 60e3) });   // the screen open when the visit ended
+    s.active = active;
+  }
+  for (const dv of Object.values(DEV)){
+    const ss = [...dv.ses].map(id => SES[id]);
+    dv.active = ss.reduce((a, s) => a + s.active, 0);
+    const ans = EV.filter(e => e.d === dv.d && (e.type === 'ans' || e.type === 'drill'));
+    dv.ans = ans.length; dv.okN = ans.filter(e => e.data.ok === 1).length; dv.judged = ans.filter(e => e.data.ok === 0 || e.data.ok === 1).length;
+    dv.ms = ans.map(e => e.data.ms).filter(x => x > 0 && x < 30 * 60e3);
+    dv.starts = EV.filter(e => e.d === dv.d && e.type === 'start').length;
+    dv.done = EV.filter(e => e.d === dv.d && e.type === 'done').length;
+  }
+}
+function devName(dv){ return dv.name || ('device ' + dv.d.slice(0, 6)); }
+function devDesc(dv){
+  const o = dv.open || {};
+  const model = o.model || (/(iPhone|iPad|Android[^;)]*;[^;)]*|Windows NT [\d.]+|Mac OS X [\d_]+|Linux)/.exec(dv.ua || '') || [''])[0];
+  const br = o.br || (/(Edg|OPR|Chrome|Firefox|Safari)\/[\d]+/.exec(dv.ua || '') || [''])[0];
+  return [model, o.os, br].filter(Boolean).join(' · ');
+}
+function table(cols, rows, onclick){
+  return `<table><thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) =>
+    `<tr${onclick ? ` class="click" data-i="${i}"` : ''}>${cols.map(c => `<td class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${c.f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function bars(pairs, unit){
+  const max = Math.max(1, ...pairs.map(p => p[1]));
+  return table([{ h: '', f: p => esc(p[0]), wrap: true }, { h: unit || '', num: true, f: p => `<span class="bar" style="width:${Math.round(120 * p[1] / max)}px"></span>${unit === 'time' ? fmtDur(p[1]) : p[1]}` }], pairs);
+}
+const TABS = { overview: 'Overview', people: 'People', screens: 'Screens & taps', exams: 'Papers & questions', devices: 'Devices', perf: 'Performance', errors: 'Errors', live: 'Live feed' };
+function render(){
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-t="${k}" class="${TAB === k ? 'on' : ''}">${v}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { TAB = b.dataset.t; SEL = null; render(); });
+  $('#main').innerHTML = (VIEWS[TAB] || VIEWS.overview)();
+  if (TAB === 'people') $('#main').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { SEL = PEOPLE[+tr.dataset.i].d; render(); scrollTo(0, 0); });
+}
+let PEOPLE = [];
+const VIEWS = {
+  overview(){
+    const devs = Object.values(DEV), ss = Object.values(SES);
+    const ans = EV.filter(e => e.type === 'ans'), dr = EV.filter(e => e.type === 'drill');
+    const days = {};
+    for (const s of ss){ const k = new Date(s.start).toISOString().slice(5, 10); (days[k] = days[k] || { users: new Set(), ms: 0 }).users.add(s.d); days[k].ms += s.active; }
+    const dk = Object.keys(days).sort();
+    const mx = Math.max(1, ...dk.map(k => days[k].users.size));
+    const funnel = [['opened the app', ss.length], ['looked at a paper', ss.filter(s => s.ev.some(e => e.type === 'view' && e.data.v === 'test')).length],
+      ['started a test', ss.filter(s => s.ev.some(e => e.type === 'start')).length], ['answered 10+', ss.filter(s => s.ev.filter(e => e.type === 'ans').length >= 10).length],
+      ['finished a test', ss.filter(s => s.ev.some(e => e.type === 'done')).length]];
+    return `<div class="tiles">
+      <div class="tile"><b>${devs.length}</b><span>people / devices</span></div>
+      <div class="tile"><b>${devs.filter(d => d.name).length}</b><span>gave a name</span></div>
+      <div class="tile"><b>${ss.length}</b><span>visits</span></div>
+      <div class="tile"><b>${fmtDur(ss.reduce((a, s) => a + s.active, 0))}</b><span>time in the app</span></div>
+      <div class="tile"><b>${ans.length + dr.length}</b><span>questions answered</span></div>
+      <div class="tile"><b>${pct(ans.concat(dr).filter(e => e.data.ok === 1).length, ans.concat(dr).filter(e => e.data.ok === 0 || e.data.ok === 1).length)}</b><span>right</span></div>
+      <div class="tile"><b>${EV.filter(e => e.type === 'start').length} / ${EV.filter(e => e.type === 'done').length}</b><span>tests started / finished</span></div>
+      <div class="tile"><b>${EV.filter(e => e.type === 'err').length}</b><span>errors</span></div></div>
+    <div class="grid2">
+      <div class="card"><h2>People per day</h2><div class="chart">${dk.map(k => `<div style="height:${Math.round(100 * days[k].users.size / mx)}%" title="${k}: ${days[k].users.size} people, ${fmtDur(days[k].ms)}"><span>${k.slice(3)}</span></div>`).join('')}</div><div style="height:18px"></div></div>
+      <div class="card"><h2>Funnel (visits)</h2>${bars(funnel, 'visits')}</div>
+    </div>
+    <div class="card"><h2>Most recent visits</h2>${table([{ h: 'when', f: s => fmtT(s.start) }, { h: 'who', f: s => esc(devName(DEV[s.d])) }, { h: 'time', num: true, f: s => fmtDur(s.active) },
+      { h: 'screens', wrap: true, f: s => s.views.slice(0, 12).map(v => `<span class="pill">${esc(v.v)} ${fmtDur(v.ms)}</span>`).join('') }], ss.sort((a, b) => b.start - a.start).slice(0, 25))}</div>`;
+  },
+  people(){
+    PEOPLE = Object.values(DEV).sort((a, b) => b.last - a.last);
+    if (SEL) return person(DEV[SEL]);
+    return `<div class="card"><h2>People (click one for their timeline)</h2>${table([
+      { h: 'name', f: d => `<b>${esc(devName(d))}</b>` }, { h: 'device', wrap: true, f: d => esc(devDesc(d)) }, { h: 'where', f: d => esc(d.c || '') },
+      { h: 'first seen', f: d => fmtT(d.first) }, { h: 'last seen', f: d => fmtT(d.last) }, { h: 'visits', num: true, f: d => d.ses.size },
+      { h: 'time', num: true, f: d => fmtDur(d.active) }, { h: 'tests', num: true, f: d => d.starts + ' / ' + d.done }, { h: 'answered', num: true, f: d => d.ans },
+      { h: 'right', num: true, f: d => pct(d.okN, d.judged) }, { h: 'sec / question', num: true, f: d => d.ms.length ? Math.round(q(d.ms, .5) / 1000) : '—' }], PEOPLE, true)}</div>`;
+  },
+  screens(){
+    const tv = {}, vc = {};
+    for (const s of Object.values(SES)) for (const v of s.views){ tv[v.v] = (tv[v.v] || 0) + v.ms; vc[v.v] = (vc[v.v] || 0) + 1; }
+    const clicks = {};
+    for (const e of EV.filter(e => e.type === 'click')){ const k = (e.data.v || '?') + ' · ' + (e.data.e || e.data.k); clicks[k] = (clicks[k] || 0) + 1; }
+    const langs = {}; for (const e of EV.filter(e => e.type === 'lang')) langs[e.data.to] = (langs[e.data.to] || 0) + 1;
+    return `<div class="grid2"><div class="card"><h2>Time per screen</h2>${bars(Object.entries(tv).sort((a, b) => b[1] - a[1]), 'time')}</div>
+      <div class="card"><h2>Visits per screen</h2>${bars(Object.entries(vc).sort((a, b) => b[1] - a[1]), 'views')}</div></div>
+      <div class="grid2"><div class="card"><h2>Most tapped (screen · control)</h2>${bars(Object.entries(clicks).sort((a, b) => b[1] - a[1]).slice(0, 60), 'taps')}</div>
+      <div class="card"><h2>Language switches</h2>${bars(Object.entries(langs), 'switches')}<h2 style="margin-top:16px">App language on opening</h2>${bars(Object.entries(Object.values(DEV).reduce((a, d) => { const l = d.open?.ui || '?'; a[l] = (a[l] || 0) + 1; return a; }, {})), 'people')}</div></div>`;
+  },
+  exams(){
+    const papers = {};
+    for (const e of EV){
+      if (!['start', 'done', 'ans'].includes(e.type)) continue;
+      const p = papers[e.data.t] || (papers[e.data.t] = { t: e.data.t, start: 0, done: 0, marks: [], used: [], ans: 0, ok: 0, j: 0, ms: [] });
+      if (e.type === 'start') p.start++;
+      if (e.type === 'done'){ p.done++; if (e.data.full) p.marks.push(e.data.marks); p.used.push(e.data.used * 1000); }
+      if (e.type === 'ans'){ p.ans++; if (e.data.ok === 1) p.ok++; if (e.data.ok === 0 || e.data.ok === 1) p.j++; if (e.data.ms > 0) p.ms.push(e.data.ms); }
+    }
+    const qs = {};
+    for (const e of EV.filter(e => e.type === 'ans' || e.type === 'drill')){
+      const k = e.type === 'ans' ? e.data.t + ' Q' + e.data.n : e.data.src;
+      const x = qs[k] || (qs[k] = { k, n: 0, ok: 0, j: 0, ms: [], ch: 0 });
+      x.n++; if (e.data.ok === 1) x.ok++; if (e.data.ok === 0 || e.data.ok === 1) x.j++; if (e.data.ms > 0) x.ms.push(e.data.ms); if (e.data.was) x.ch++;
+    }
+    const ql = Object.values(qs).filter(x => x.j >= 2);
+    return `<div class="card"><h2>Papers</h2>${table([{ h: 'paper', f: p => esc(p.t) }, { h: 'started', num: true, f: p => p.start }, { h: 'finished', num: true, f: p => p.done },
+      { h: 'median marks (full)', num: true, f: p => p.marks.length ? q(p.marks, .5) : '—' }, { h: 'median time', num: true, f: p => p.used.length ? fmtDur(q(p.used, .5)) : '—' },
+      { h: 'answers', num: true, f: p => p.ans }, { h: 'right', num: true, f: p => pct(p.ok, p.j) }, { h: 'sec / question', num: true, f: p => p.ms.length ? Math.round(q(p.ms, .5) / 1000) : '—' }],
+      Object.values(papers).sort((a, b) => b.start - a.start))}</div>
+      <div class="grid2"><div class="card"><h2>Hardest questions (answered 2+ times)</h2>${table([{ h: 'question', f: x => esc(x.k) }, { h: 'answers', num: true, f: x => x.n }, { h: 'right', num: true, f: x => pct(x.ok, x.j) }, { h: 'changed', num: true, f: x => x.ch }],
+        ql.sort((a, b) => a.ok / a.j - b.ok / b.j).slice(0, 40))}</div>
+      <div class="card"><h2>Slowest questions (median time)</h2>${table([{ h: 'question', f: x => esc(x.k) }, { h: 'answers', num: true, f: x => x.n }, { h: 'median', num: true, f: x => fmtDur(q(x.ms, .5)) }],
+        Object.values(qs).filter(x => x.ms.length).sort((a, b) => q(b.ms, .5) - q(a.ms, .5)).slice(0, 40))}</div></div>`;
+  },
+  devices(){
+    const cnt = f => Object.entries(Object.values(DEV).reduce((a, d) => { const k = f(d) || 'unknown'; a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
+    return `<div class="grid2">
+      <div class="card"><h2>Device</h2>${bars(cnt(d => devDesc(d)), 'people')}</div>
+      <div class="card"><h2>Screen (CSS px × DPR)</h2>${bars(cnt(d => d.open && d.open.sw + '×' + d.open.sh + ' @' + d.open.dpr), 'people')}</div>
+      <div class="card"><h2>Memory / CPU cores</h2>${bars(cnt(d => d.open && (d.open.mem ? d.open.mem + ' GB' : '?') + ' · ' + (d.open.cpu || '?') + ' cores'), 'people')}</div>
+      <div class="card"><h2>Network</h2>${bars(cnt(d => d.open && [d.open.net, d.open.dl && d.open.dl + ' Mb/s', d.open.save ? 'data saver' : ''].filter(Boolean).join(' · ')), 'people')}</div>
+      <div class="card"><h2>Theme · installed · reduced motion</h2>${bars(cnt(d => d.open && [d.open.th, d.open.pwa ? 'installed' : 'browser', d.open.rm ? 'reduced motion' : ''].filter(Boolean).join(' · ')), 'people')}</div>
+      <div class="card"><h2>Country · came from</h2>${bars(cnt(d => [d.c, d.open && d.open.ref ? new URL(d.open.ref, location.href).host : 'direct'].filter(Boolean).join(' · ')), 'people')}</div></div>`;
+  },
+  perf(){
+    const P = EV.filter(e => e.type === 'perf').map(e => ({ ...e.data, dv: DEV[e.d] }));
+    const L = EV.filter(e => e.type === 'load').map(e => e.data.ms);
+    const row = (h, xs, f) => ({ h, n: xs.length, p50: q(xs, .5), p75: q(xs, .75), p95: q(xs, .95), f });
+    const ms = v => v == null ? '—' : v >= 1000 ? (v / 1000).toFixed(2) + ' s' : v + ' ms';
+    const rows = [row('time to first byte', P.map(p => p.ttfb).filter(x => x > 0), ms), row('first paint (FCP)', P.map(p => p.fcp).filter(x => x > 0), ms),
+      row('largest paint (LCP; good < 2.5 s)', P.map(p => p.lcp).filter(x => x > 0), ms), row('slowest tap response (INP; good < 200 ms)', P.map(p => p.inp).filter(x => x > 0), ms),
+      row('layout shift (CLS; good < 0.1)', P.map(p => p.cls), v => v == null ? '—' : v.toFixed(3)), row('page loaded', P.map(p => p.load).filter(x => x > 0), ms),
+      row('long tasks per visit', P.map(p => p.lt), v => v ?? '—'), row('long-task time per visit', P.map(p => p.ltm), ms), row('JS heap (MB, Chrome)', P.map(p => p.heap).filter(x => x > 0), v => v ?? '—'),
+      row('opening a paper (download)', L, ms)];
+    const byDev = {};
+    for (const p of P){ const k = devDesc(p.dv) || 'unknown'; (byDev[k] = byDev[k] || []).push(p); }
+    return `<div class="card"><h2>Speed as people felt it (percentiles over visits)</h2>${table([{ h: 'measure', f: r => esc(r.h) }, { h: 'visits', num: true, f: r => r.n },
+      { h: 'median', num: true, f: r => r.f(r.p50) }, { h: '75%', num: true, f: r => r.f(r.p75) }, { h: '95%', num: true, f: r => r.f(r.p95) }], rows)}</div>
+      <div class="card"><h2>By device (medians)</h2>${table([{ h: 'device', wrap: true, f: r => esc(r[0]) }, { h: 'visits', num: true, f: r => r[1].length },
+        { h: 'LCP', num: true, f: r => ms(q(r[1].map(p => p.lcp).filter(x => x > 0), .5)) }, { h: 'INP', num: true, f: r => ms(q(r[1].map(p => p.inp).filter(x => x > 0), .5)) },
+        { h: 'CLS', num: true, f: r => (q(r[1].map(p => p.cls), .5) ?? 0).toFixed(3) }, { h: 'long tasks', num: true, f: r => q(r[1].map(p => p.lt), .5) ?? '—' }],
+        Object.entries(byDev).sort((a, b) => b[1].length - a[1].length))}</div>`;
+  },
+  errors(){
+    const g = {};
+    for (const e of EV.filter(e => e.type === 'err')){ const k = e.data.m + (e.data.s ? ' @ ' + e.data.s + ':' + e.data.l : ''); const x = g[k] || (g[k] = { k, n: 0, devs: new Set(), last: 0 }); x.n++; x.devs.add(e.d); x.last = Math.max(x.last, e.t); }
+    const rows = Object.values(g).sort((a, b) => b.n - a.n);
+    return `<div class="card"><h2>Errors in people's browsers</h2>${rows.length ? table([{ h: 'error', wrap: true, f: x => esc(x.k) }, { h: 'times', num: true, f: x => x.n }, { h: 'people', num: true, f: x => x.devs.size }, { h: 'last', f: x => fmtT(x.last) }], rows) : '<p class="muted">None. </p>'}</div>`;
+  },
+  live(){
+    return `<div class="card"><h2>Last 300 events</h2>${table([{ h: 'when', f: e => new Date(e.t).toLocaleTimeString('en-IN') + ' ' + new Date(e.t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) },
+      { h: 'who', f: e => esc(devName(DEV[e.d])) }, { h: 'event', f: e => `<b>${esc(e.type)}</b>` }, { h: 'details', wrap: true, f: e => esc(JSON.stringify(e.data)).slice(0, 300) }], EV.slice(-300).reverse())}</div>`;
+  },
+};
+function person(dv){
+  const ss = [...dv.ses].map(id => SES[id]).sort((a, b) => b.start - a.start);
+  const o = dv.open || {};
+  const label = e => {
+    const d = e.data;
+    switch (e.type){
+      case 'view': return 'opened <b>' + esc(d.v) + '</b>' + (d.a ? ' ' + esc(d.a) : '');
+      case 'start': return 'started <b>' + esc(d.t) + '</b> (' + esc(d.m) + ', ' + d.n + ' questions)';
+      case 'ans': return `Q${d.n} → ${esc(d.a)}${d.was ? ' (was ' + esc(d.was) + ')' : ''} <span class="${d.ok === 1 ? 'ok' : d.ok === 0 ? 'bad' : 'muted'}">${d.ok === 1 ? 'right' : d.ok === 0 ? 'wrong' : ''}</span> <span class="muted">${fmtDur(d.ms || 0)}</span>`;
+      case 'drill': return `drill ${esc(d.src)} → ${esc(d.a)} <span class="${d.ok ? 'ok' : 'bad'}">${d.ok ? 'right' : 'wrong'}</span> <span class="muted">${fmtDur(d.ms || 0)}</span>`;
+      case 'done': return `<b>finished ${esc(d.t)}</b>: ${d.marks} marks, ${d.c} right, ${d.w} wrong, ${d.b} blank, in ${fmtDur(d.used * 1000)}${d.up ? ' (time up)' : ''}`;
+      case 'click': return 'tapped “' + esc(d.e) + '” <span class="muted">' + esc(d.v || '') + '</span>';
+      case 'perf': return `speed: LCP ${d.lcp} ms, INP ${d.inp} ms, CLS ${d.cls}, ${d.lt} long tasks`;
+      case 'load': return `paper ${esc(d.id)} downloaded in ${d.ms} ms`;
+      case 'err': return '<span class="bad">error: ' + esc(d.m) + '</span>';
+      case 'hide': return '<span class="muted">left the app</span>'; case 'show': return '<span class="muted">came back</span>';
+      case 'open': return 'opened on ' + esc(devDesc(dv));
+      default: return esc(e.type) + ' ' + esc(JSON.stringify(d));
+    }
+  };
+  return `<p><button class="btn" id="back" onclick="SEL=null;render()">← all people</button></p>
+    <div class="tiles"><div class="tile"><b>${esc(devName(dv))}</b><span>${esc(devDesc(dv))}</span></div>
+      <div class="tile"><b>${dv.ses.size}</b><span>visits</span></div><div class="tile"><b>${fmtDur(dv.active)}</b><span>time in the app</span></div>
+      <div class="tile"><b>${dv.starts} / ${dv.done}</b><span>tests started / finished</span></div><div class="tile"><b>${dv.ans}</b><span>answered, ${pct(dv.okN, dv.judged)} right</span></div>
+      <div class="tile"><b>${o.sw || '?'}×${o.sh || '?'}</b><span>screen, ${o.mem || '?'} GB, ${o.cpu || '?'} cores, ${esc(o.net || '')}</span></div></div>
+    <div class="card tl"><h2>Timeline</h2>${ss.map(s => `<div class="s">${fmtT(s.start)} · ${fmtDur(s.active)} in the app</div>` +
+      s.ev.filter(e => !(e.type === 'click' && e.data.k && /^button\.opt/.test(e.data.k))).map(e => `<div class="e"><time>${new Date(e.t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time><span>${label(e)}</span></div>`).join('')).join('')}</div>`;
+}
+function showLogin(){ $('#login').classList.remove('hidden'); $('#dash').classList.add('hidden'); }
+$('#keyGo').onclick = () => { KEY = $('#keyIn').value.trim(); localStorage.setItem('xpk', KEY); start(); };
+$('#keyIn').onkeydown = e => { if (e.key === 'Enter') $('#keyGo').click(); };
+$('#days').onchange = load; $('#reload').onclick = load;
+let liveTimer = 0;
+$('#auto').onchange = e => { clearInterval(liveTimer); if (e.target.checked) liveTimer = setInterval(load, 15000); };
+function start(){ $('#login').classList.add('hidden'); $('#dash').classList.remove('hidden'); load(); }
+KEY = key();
+if (KEY) start(); else showLogin();
+</script>
+</body>
+</html>

@@ -176,3 +176,6 @@ src-tauri/target/release/deps/gametracker_lib.lib
 /signaling/pocketrivals-runtime/
 /signaling/static/pocketrivals.json
 /signaling/static/pocketrivals-admin/
+
+# exam app usage analytics: visitors' data and the dashboard key, never in git
+signaling/examprep-runtime/
