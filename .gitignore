@@ -136,6 +136,8 @@ dist
 .pnp.*
 /src-tauri/target
 src-tauri/target/release/deps/gametracker_lib.lib
+# The Way (Gospel-walk book): October/OpusPlay the-way/dist, copied in by scripts/publish-theway.mjs
+/signaling/static/theway/
 /signaling/target
 
 # Platform pre-commit entry (Unix copy of pre-commit.sh). Windows uses .cmd.

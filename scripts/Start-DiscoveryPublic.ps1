@@ -264,6 +264,22 @@ try {
   Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: SOLIDWORKS guide not published: $_"
 }
 
+# The Way (October/OpusPlay the-way/dist), the Gospel-walk book, at /theway: for readers without an Android
+# phone. Copied in at every start, like the pages above, only changed files. Never fatal.
+try {
+  $wayScript = Join-Path $PSScriptRoot 'publish-theway.mjs'
+  if ((Test-Path -LiteralPath $wayScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Step 'The Way (/theway)'
+    $wayOut = cmd /c "node `"$wayScript`" 2>&1"
+    if ($wayOut) {
+      $wayOut | ForEach-Object { Write-Host $_ }
+      Append-DiscoveryLog -FileName 'discovery-start.log' -Message (($wayOut | Select-Object -Last 1) -as [string])
+    }
+  }
+} catch {
+  Append-DiscoveryLog -FileName 'discovery-start.log' -Message "WARN: The Way not published: $_"
+}
+
 Write-Step 'Starting signaling server (background job)'
 $null = Start-Job -Name 'DiscoverySignal' -ScriptBlock {
   param($Binary, $ListenPort, $Log, $ClipDir)
