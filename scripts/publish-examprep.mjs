@@ -97,6 +97,30 @@ try {
       renameSync(`${to}.new`, to);
       assets += 1;
     }
+    // other frontends in subfolders (e.g. notebook/, a separate edition): copied whole, each html page pointed
+    // at the same data version through its own <meta name="data-root"> (relative to its folder)
+    const copyTree = (from, to, depth) => {
+      mkdirSync(to, { recursive: true });
+      for (const e of readdirSync(from, { withFileTypes: true })) {
+        if (/\.(tmp|new|part)$/.test(e.name)) continue;
+        const f = path.join(from, e.name), t = path.join(to, e.name);
+        if (e.isDirectory()) { copyTree(f, t, depth + 1); continue; }
+        let bytes = readFileSync(f);
+        if (e.name.endsWith(".html")) {
+          const rel = "../".repeat(depth) + `d/${version}/`;
+          let h = bytes.toString("utf8");
+          if (/<meta name="data-root"[^>]*>/.test(h)) h = h.replace(/<meta name="data-root"[^>]*>/, `<meta name="data-root" content="${rel}">`);
+          bytes = Buffer.from(h, "utf8");
+        }
+        if (existsSync(t) && readFileSync(t).equals(bytes)) continue;
+        writeFileSync(`${t}.new`, bytes);
+        renameSync(`${t}.new`, t);
+        assets += 1;
+      }
+    };
+    for (const e of readdirSync(source, { withFileTypes: true })) {
+      if (e.isDirectory() && e.name !== "data" && e.name !== "d") copyTree(path.join(source, e.name), path.join(dest, e.name), 1);
+    }
     // the page last, pointed at this version
     let html = readFileSync(page, "utf8");
     const meta = `<meta name="data-root" content="d/${version}/">`;
