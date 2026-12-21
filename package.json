@@ -1,7 +1,7 @@
 {
   "name": "gametracker",
   "private": true,
-  "version": "3.9.132",
+  "version": "3.9.133",
   "type": "module",
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs",
