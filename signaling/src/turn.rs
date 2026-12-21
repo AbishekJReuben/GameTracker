@@ -13,8 +13,14 @@
 //!   - `signaling/cloudflare-turn.json` → `{"keyId": "...", "apiToken": "..."}`
 //!     (git-ignored; this server is built and run on the same PC, like `static`)
 //!
-//! Without either, `/turn` answers `{"iceServers":[]}` and clients carry on with
-//! STUN alone, exactly as before.
+//! Or a fixed list from a free provider with static credentials (ExpressTURN's
+//! free plan, for one): `signaling/turn-servers.json` →
+//! `{"iceServers": [{"urls": ["turn:…:3478", "turn:…:3478?transport=tcp"],
+//!   "username": "…", "credential": "…"}]}` (git-ignored). Read on every request,
+//! so saving the file takes effect without a restart. Cloudflare wins if both exist.
+//!
+//! Without any of these, `/turn` answers `{"iceServers":[]}` and clients carry on
+//! with STUN alone, exactly as before.
 
 use axum::{http::header, response::IntoResponse, routing::get, Json, Router};
 use serde::Deserialize;
@@ -127,7 +133,7 @@ fn current() -> (Value, u64) {
         }
     }
     let Some((id, tok)) = config() else {
-        return (json!([]), 0);
+        return static_servers();
     };
     if let Some(t) = *LAST_FAILURE.lock().unwrap() {
         if now.duration_since(t) < RETRY_AFTER_FAILURE {
@@ -148,6 +154,43 @@ fn current() -> (Value, u64) {
             stale_or_empty(now)
         }
     }
+}
+
+/// How long clients may cache a static list before asking again. Static
+/// credentials don't expire, but a changed file should reach them within a day.
+const STATIC_TTL_SECS: u64 = 24 * 3600;
+
+/// The fixed list from `turn-servers.json`, or nothing.
+fn static_servers() -> (Value, u64) {
+    let path = std::env::var("TURN_SERVERS_FILE")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/turn-servers.json").to_string());
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return (json!([]), 0);
+    };
+    match parse_static(&text) {
+        Some(v) => (v, STATIC_TTL_SECS),
+        None => {
+            eprintln!("turn: {path} is not a valid {{\"iceServers\": [...]}} list");
+            (json!([]), 0)
+        }
+    }
+}
+
+fn parse_static(text: &str) -> Option<Value> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let list = v.get("iceServers").cloned().unwrap_or(v);
+    let list = match list {
+        Value::Array(_) => list,
+        obj @ Value::Object(_) => Value::Array(vec![obj]),
+        _ => return None,
+    };
+    let list = drop_port_53(list);
+    let ok = list.as_array().is_some_and(|a| {
+        !a.is_empty()
+            && a.iter().all(|s| s.get("username").is_some_and(Value::is_string)
+                && s.get("credential").is_some_and(Value::is_string))
+    });
+    ok.then_some(list)
 }
 
 /// A set that is due for refresh but not yet expired still works.
@@ -204,6 +247,17 @@ mod tests {
                   "username": "u", "credential": "c" }
             ])
         );
+    }
+
+    #[test]
+    fn static_list_needs_credentials() {
+        let good = r#"{"iceServers":[{"urls":["turn:relay1.expressturn.com:3478","turn:relay1.expressturn.com:3478?transport=tcp"],"username":"u","credential":"c"}]}"#;
+        assert_eq!(parse_static(good).unwrap().as_array().unwrap().len(), 1);
+        let bare_object = r#"{"urls":"turn:x:3478","username":"u","credential":"c"}"#;
+        assert!(parse_static(bare_object).is_some());
+        assert!(parse_static(r#"{"iceServers":[{"urls":"turn:x:3478"}]}"#).is_none());
+        assert!(parse_static(r#"{"iceServers":[]}"#).is_none());
+        assert!(parse_static("not json").is_none());
     }
 
     #[test]

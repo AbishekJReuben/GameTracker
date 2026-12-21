@@ -545,7 +545,9 @@ and is exposed at **`discovery.chilloutgamestudio.com`** via a Cloudflare Tunnel
 `src-tauri/src/db/settings.rs` — change both together. STUN finds direct paths; when none can form (CGNAT, symmetric NAT, UDP blocked — BSNL Wi-Fi
 was the reported case) the session relays through **Cloudflare TURN**: the signaling server's
 `GET /turn` (`signaling/src/turn.rs`) mints 24 h credentials from the key in
-`signaling/cloudflare-turn.json` (git-ignored) or `CF_TURN_KEY_ID`/`CF_TURN_API_TOKEN`, and
+`signaling/cloudflare-turn.json` (git-ignored) or `CF_TURN_KEY_ID`/`CF_TURN_API_TOKEN` — Cloudflare
+needs a card on file, so the free path is a static list in `signaling/turn-servers.json`
+(ExpressTURN free plan, Bengaluru node; read per request, no restart) — and
 every peer awaits `prefetchTurn()` (`src/lib/rtc.ts`, cached, ≤ 2.5 s) before building its
 `RTCPeerConnection`. No key → `{"iceServers":[]}` and STUN only. The old free relay
 (openrelay.metered.ca) is dead — don't add public static-credential relays back.
