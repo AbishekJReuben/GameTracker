@@ -26,6 +26,7 @@ mod wobblewars;
 mod cashewsort;
 mod thewaystats;
 mod examprep;
+mod turn;
 
 use axum::{
     body::Bytes,
@@ -189,6 +190,8 @@ async fn main() {
         .merge(cashewsort::router())
         .merge(thewaystats::router())
         .merge(examprep::router())
+        // Short-lived Cloudflare TURN credentials for remote sessions behind hard NATs.
+        .merge(turn::router())
         // The desktop app (http://tauri.localhost) and Android companion webview
         // fetch /health and /clip/blob/* cross-origin; without CORS headers those
         // fetches are blocked and image sync + health probes fail silently. The

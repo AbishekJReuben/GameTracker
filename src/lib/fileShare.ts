@@ -5,7 +5,7 @@
  */
 import { api, type SavedShare, type ShareDownloadSession, type ShareManifest, type ShareItem } from "@/lib/api";
 import { DEFAULT_SIGNAL_URL } from "@/lib/remoteConfig";
-import { Signaling, defaultIceServers, gatheredLocalSdp, pipeIce, type SignalMsg } from "@/lib/rtc";
+import { Signaling, defaultIceServers, gatheredLocalSdp, pipeIce, prefetchTurn, type SignalMsg } from "@/lib/rtc";
 
 export type ShareRoute = "direct" | "relayed" | "connecting" | "unknown";
 export type ShareState = "waiting" | "connecting" | "ready" | "transferring" | "complete" | "error" | "closed";
@@ -359,6 +359,8 @@ export async function hostSavedShare(
     // the old peer for an explicit new guest rather than silently refusing it.
     if (!replace && pc && pc.connectionState !== "closed" && pc.connectionState !== "failed") return;
     if (pc) releasePeer();
+    await prefetchTurn(signalUrl);
+    if (stopped) return;
     const connection = new RTCPeerConnection({ iceServers: defaultIceServers(), iceCandidatePoolSize: 4 });
     pc = connection;
     pipeIce(connection, sig);
@@ -582,6 +584,7 @@ export async function joinShare(
   sig.onMessage(async (message: SignalMsg) => {
     const msg = message as any;
     if (msg.type === "offer") {
+      await prefetchTurn(signalUrl);
       pc?.close();
       pc = new RTCPeerConnection({ iceServers: defaultIceServers(), iceCandidatePoolSize: 4 });
       pipeIce(pc, sig);

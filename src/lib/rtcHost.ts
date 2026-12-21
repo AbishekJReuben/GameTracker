@@ -14,7 +14,7 @@
 
 import { Channel } from "@tauri-apps/api/core";
 import { api, type RemoteCaptureStats } from "./api";
-import { Signaling, defaultIceServers, gatheredLocalSdp, pipeIce, type IceServer } from "./rtc";
+import { Signaling, defaultIceServers, gatheredLocalSdp, pipeIce, prefetchTurn, type IceServer } from "./rtc";
 import { auxMonitorRoom } from "./remoteConfig";
 import { AUDIO_HDR_BYTES, StreamingAudioResampler, audioPacket, audioRedPacket } from "./audioWire";
 // Bundled as a same-origin asset (CSP default-src 'self' blocks blob:/data: modules).
@@ -2195,6 +2195,10 @@ export function startHost(opts: HostOptions): () => void {
   };
 
   const startPeer = async () => {
+    // TURN relay credentials for guests with no direct path (cached; instant
+    // after the first fetch, and never more than a few seconds).
+    await prefetchTurn(opts.signalUrl);
+    if (stopped) return;
     teardownPeer(); // reset any prior session
     if (!sig) return;
     slogReset("peer session starting");
@@ -4481,6 +4485,7 @@ export function startHost(opts: HostOptions): () => void {
     if (stopped || hostReplaced) return;
     const mySig = new Signaling(opts.signalUrl, opts.code, "host");
     sig = mySig;
+    void prefetchTurn(opts.signalUrl);
     mySig.onMessage(async (m) => {
       // Drop events from superseded sockets — a message delivered to an old
       // socket right as we swap in a new one must not drive current state.

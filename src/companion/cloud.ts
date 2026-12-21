@@ -15,6 +15,7 @@
 import {
   Signaling,
   defaultIceServers,
+  prefetchTurn,
   gatheredLocalSdp,
   pipeIce,
   type IceServer,
@@ -1074,6 +1075,11 @@ export class CloudConn {
     if (this.closed) return;
     this.connecting = true;
     this.setProgress("signaling", "Connecting to signaling server…");
+    // Relay credentials before any peer exists: networks with no direct path
+    // (carrier-grade NAT, UDP blocked) only connect through TURN. Cached, and
+    // capped at a few seconds, so this costs nothing after the first connect.
+    await prefetchTurn(this.signalUrl);
+    if (this.closed) return;
     this.stopHeartbeat();
     this.clearOfferTimeout();
     this.pc?.close();

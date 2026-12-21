@@ -22,12 +22,105 @@ export interface IceServer {
 }
 
 /**
+ * TURN relay servers from the signaling server's `/turn` endpoint (Cloudflare
+ * TURN, short-lived credentials). A relay is what makes a session work when no
+ * direct path can form: a phone behind carrier-grade NAT or on a network that
+ * blocks UDP (BSNL Wi-Fi was the reported case). The free public relay these
+ * clients used to carry, openrelay.metered.ca, was shut down (its name now
+ * resolves to 192.0.2.1 / 100::1), so those networks just failed.
+ *
+ * Cached per page until shortly before the credentials expire. Callers await
+ * `prefetchTurn(signalUrl)` before building a peer; `defaultIceServers` stays
+ * synchronous and adds whatever is cached.
+ */
+let turnCache: { servers: RTCIceServer[]; expiresAt: number } | null = null;
+let turnInflight: Promise<void> | null = null;
+/** Refetch when less than this much validity is left. */
+const TURN_REFRESH_MS = 60 * 60 * 1000;
+/** Never hold up a connection longer than this waiting for `/turn`. */
+const TURN_FETCH_WAIT_MS = 2500;
+/** After a failed or empty answer, ask again no sooner than this. */
+const TURN_RETRY_MS = 60 * 1000;
+let turnRetryAt = 0;
+
+export function turnEndpoint(signalUrl: string): string | null {
+  try {
+    const u = new URL(signalUrl);
+    u.protocol = u.protocol === "wss:" ? "https:" : u.protocol === "ws:" ? "http:" : u.protocol;
+    u.pathname = "/turn";
+    u.search = "";
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Only well-formed TURN entries; STUN is already in the base list. */
+export function parseTurnServers(body: unknown): RTCIceServer[] {
+  const list = (body as { iceServers?: unknown })?.iceServers;
+  if (!Array.isArray(list)) return [];
+  const out: RTCIceServer[] = [];
+  for (const s of list) {
+    if (!s || typeof s !== "object") continue;
+    const { urls, username, credential } = s as { urls?: unknown; username?: unknown; credential?: unknown };
+    const all = (Array.isArray(urls) ? urls : [urls]).filter((u): u is string => typeof u === "string");
+    const turn = all.filter((u) => /^turns?:/i.test(u));
+    if (!turn.length || typeof username !== "string" || typeof credential !== "string") continue;
+    out.push({ urls: turn, username, credential });
+  }
+  return out;
+}
+
+export function prefetchTurn(signalUrl: string): Promise<void> {
+  const now = Date.now();
+  if (turnCache && turnCache.expiresAt - now > TURN_REFRESH_MS) return Promise.resolve();
+  if (now < turnRetryAt) return Promise.resolve();
+  const url = turnEndpoint(signalUrl);
+  if (!url || typeof fetch !== "function") return Promise.resolve();
+  if (!turnInflight) {
+    turnInflight = (async () => {
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+      try {
+        const res = await fetch(url, { cache: "no-store", signal: ctl?.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { ttl?: number };
+        const servers = parseTurnServers(body);
+        const ttlMs = Math.max(0, Number(body?.ttl) || 0) * 1000;
+        if (servers.length && ttlMs > 0) turnCache = { servers, expiresAt: Date.now() + ttlMs };
+        else turnRetryAt = Date.now() + TURN_RETRY_MS;
+      } catch (e) {
+        console.warn("[rtc] TURN servers unavailable:", e);
+        turnRetryAt = Date.now() + TURN_RETRY_MS;
+      } finally {
+        if (timer) clearTimeout(timer);
+        turnInflight = null;
+      }
+    })();
+  }
+  // Wait briefly: a slow answer still lands in the cache for the next attempt.
+  return Promise.race([turnInflight, new Promise<void>((r) => setTimeout(r, TURN_FETCH_WAIT_MS))]);
+}
+
+/** Cached relay servers that are still valid (for diagnostics and tests). */
+export function cachedTurnServers(): RTCIceServer[] {
+  return turnCache && turnCache.expiresAt > Date.now() ? turnCache.servers : [];
+}
+
+/** Test hook. */
+export function resetTurnCache(): void {
+  turnCache = null;
+  turnInflight = null;
+  turnRetryAt = 0;
+}
+
+/**
  * Default ICE servers: several public STUN endpoints for reliable candidate
- * gathering, plus a public **TURN relay** so the link still forms when a direct
- * P2P path can't (symmetric NAT / CGNAT / restrictive firewalls) — the same
- * relay-fallback strategy AnyDesk/Chrome-Remote-Desktop use to "never drop".
- * Without TURN, hard NATs simply fail to connect or flap. Extra servers (e.g. a
- * private TURN) can be appended by the caller.
+ * gathering, plus the TURN relay from `/turn` when one has been fetched, so the
+ * link still forms when a direct P2P path can't (symmetric NAT / CGNAT /
+ * restrictive firewalls). Extra servers (e.g. a private TURN) can be appended
+ * by the caller.
  */
 export function defaultIceServers(extra?: IceServer[]): RTCIceServer[] {
   const base: RTCIceServer[] = [
@@ -40,11 +133,8 @@ export function defaultIceServers(extra?: IceServer[]): RTCIceServer[] {
     { urls: "stun:stun2.l.google.com:19302" },
     { urls: "stun:stun3.l.google.com:19302" },
     { urls: "stun:stun4.l.google.com:19302" },
-    // Open Relay Project — free public TURN (UDP/TCP/TLS) with static creds. Used
-    // only as a last resort when a direct candidate pair can't be established.
-    { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+    // Relay, used only when no direct candidate pair works.
+    ...cachedTurnServers(),
   ];
   return extra && extra.length ? [...base, ...(extra as RTCIceServer[])] : base;
 }
