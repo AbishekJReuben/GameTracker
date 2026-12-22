@@ -23,7 +23,7 @@
 // cut mid-copy leaves only a .new folder, cleared on the next run. Unchanged data copies nothing.
 // It never fails its caller: a start or a client build goes on without the app.
 
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,9 +77,26 @@ try {
     let copied = 0;
     if (!existsSync(target)) {
       const tmp = `${target}.new`;
-      for (const [rel] of files) {
+      // a file that is the same (size and time) as in the version now served is linked to that copy: no second
+      // copy on the disk and seconds instead of half a minute. Published files are never written to, so a link is safe
+      const last = readdirSync(dRoot)
+        .filter((n) => !n.endsWith(".new"))
+        .map((n) => [n, statSync(path.join(dRoot, n)).mtimeMs])
+        .sort((a, b) => b[1] - a[1])[0];
+      const made = new Set();
+      for (const [rel, size, time] of files) {
         const to = path.join(tmp, rel);
-        mkdirSync(path.dirname(to), { recursive: true });
+        const dir = path.dirname(to);
+        if (!made.has(dir)) { mkdirSync(dir, { recursive: true }); made.add(dir); }
+        if (last) {
+          try {
+            const old = path.join(dRoot, last[0], rel);
+            const s = statSync(old);
+            if (s.size === size && Math.round(s.mtimeMs) === time) { linkSync(old, to); continue; }
+          } catch {
+            // not in the last version, or it cannot be linked: copied below
+          }
+        }
         copyFileSync(path.join(data, rel), to);
         copied += 1;
       }
