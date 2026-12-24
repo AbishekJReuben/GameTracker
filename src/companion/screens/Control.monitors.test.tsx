@@ -177,3 +177,16 @@ it('does not restore an All-screens preference into PiP, then restores it on ret
   await waitFor(()=>expect(f.request).toHaveBeenCalledWith('all','right',expect.any(Number)));
   act(()=>f.confirm());expect(readView()).toMatchObject({mode:'all',selectedDisplayId:'right'});
 });
+it('opens game mode over the same picture, hides the other controls, and puts them back',async()=>{
+  const f=fixture(),{container}=render(<ControlScreen link={f.link}/>),video=container.querySelector('video');
+  fireEvent.click(screen.getByRole('button',{name:'Lock remote input'}));
+  fireEvent.click(screen.getByRole('button',{name:'Open game mode'}));
+  expect(screen.getByTestId('game-mode')).toBeInTheDocument();expect(readInputLocked()).toBe(false);
+  expect(container.querySelector('video')).toBe(video);expect(container.querySelector('[data-remote-topbar]')).toBeNull();
+  vi.mocked(f.link.send).mockClear();
+  await act(async()=>{await new Promise(r=>setTimeout(r,40));});
+  expect(vi.mocked(f.link.send).mock.calls.every(([m])=>m.type==='gamepad'||m.type==='gamepadprobe')).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Back to desktop controls'}));
+  expect(screen.queryByTestId('game-mode')).toBeNull();expect(container.querySelector('[data-remote-topbar]')).not.toBeNull();expect(container.querySelector('video')).toBe(video);
+  expect(f.link.send).toHaveBeenLastCalledWith({type:'gamepadstop'});
+});

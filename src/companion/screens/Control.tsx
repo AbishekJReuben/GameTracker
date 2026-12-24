@@ -106,6 +106,7 @@ import { tabAllowed } from "@/lib/setupMode";
 import { isTauri } from "@/lib/tauri";
 import { readView,saveView,readInputLocked,saveInputLocked,rotationDetent, rotationFromDetent } from "../remotePreferences";
 import { useRemoteRotation } from "../useRemoteRotation";
+import { GameMode } from "./GameMode";
 import { DesktopAppearanceSheet } from './DesktopAppearanceSheet';
 import { setNativePipAspect,clearNativeTransition,nativeDecoderPossible, setNativeDecoderBounds, setStreamPowerActive } from "../nativeDecoder";
 import { TuneSheet } from "./TuneSheet";
@@ -841,6 +842,13 @@ export function ControlScreen({
   const pipWindow=()=>(window as Window & {__GT_PIP_ACTIVE__?:boolean}).__GT_PIP_ACTIVE__===true||(window.innerWidth<=550&&window.innerHeight<=350);
   const [pipView, setPipView] = useState(pipWindow);
   const pipActiveRef=useRef(false);pipActiveRef.current=pipView||pipOn;
+  // Game mode: full-screen thumb controls over the picture (GameMode.tsx). It
+  // replaces every other control on the screen while it is open, including the
+  // physical-controller bridge, since both would drive the same virtual pad.
+  const [gameMode, setGameMode] = useState(false);
+  const gameModeRef = useRef(false);
+  gameModeRef.current = gameMode;
+  const chromeHidden = pipView || gameMode;
   useEffect(() => {
     const check = () => setPipView(pipWindow());
     const onPip = (event: Event) => {const detail=(event as CustomEvent<{active?:boolean;browser?:boolean}>).detail;if(!detail?.browser)setPipView(!!detail?.active);};
@@ -1418,7 +1426,7 @@ export function ControlScreen({
     setNativeRetained(false);
   };
   useEffect(()=>()=>{transitionPicture.current?.dispose();clearNativeTransition();},[]);
-  useLayoutEffect(()=>{reportRemoteViewport();},[appliedView,selectedDisplay,zoom,pan,pipView,immersive,topCollapsed,dockCollapsed,kbInset]);
+  useLayoutEffect(()=>{reportRemoteViewport();},[appliedView,selectedDisplay,zoom,pan,pipView,gameMode,immersive,topCollapsed,dockCollapsed,kbInset]);
   useLayoutEffect(()=>{
     const v=videoRef.current;if(!epochStream||!v)return;let retired=false,callback=0;
     pendingStreamRef.current=epochStream.stream;v.srcObject=epochStream.stream;v.muted=true;void v.play().catch(()=>{});
@@ -1949,7 +1957,7 @@ export function ControlScreen({
   // driver and stream the attached physical controller. Re-runs on reconnect so the
   // pad re-probes; cleanup stops polling and releases the virtual pad to neutral.
   useEffect(() => {
-    if (!controllerOn || !connected || inputLocked || notesOpen) return;
+    if (!controllerOn || !connected || inputLocked || notesOpen || gameMode) return;
     setPadAvailable(null);
     link.send({ type: "gamepadprobe" }); // host answers via onEvent → setPadAvailable
     const stop = startGamepadBridge((msg) => link.send(msg), {
@@ -1963,7 +1971,7 @@ export function ControlScreen({
       setPadConnected(false);
       link.send({ type: "gamepadstop" });
     };
-  }, [controllerOn, connected, inputLocked, notesOpen, link]);
+  }, [controllerOn, connected, inputLocked, notesOpen, gameMode, link]);
 
   const clearKbdTimers = () => {
     if (kbdBlurTimer.current != null) {
@@ -1989,7 +1997,8 @@ export function ControlScreen({
 
   // Host says PC caret is in / out of a text field.
   const handleFocusEvent = (textField: boolean) => {
-    if(inputLockedRef.current)return;
+    // A keyboard sliding over the thumbs mid-game is never wanted.
+    if(inputLockedRef.current||gameModeRef.current)return;
     if (textField) {
       clearKbdTimers();
       questKbdArmedRef.current = false;
@@ -3268,6 +3277,21 @@ export function ControlScreen({
     const blocked=locked||notesOpen;inputLockedRef.current=blocked;link.setInputLocked?.(blocked);saveInputLocked(locked);setInputLocked(locked);
     if(locked){setPanel(null);setPinMode(false);}clearLocalInput();
   };
+  const openGameMode=()=>{
+    // Opening it means "control the PC", so a viewing-only lock ends here.
+    if(inputLocked)toggleInputLock();else{releaseSimpleHolds();releaseAllHeld();clearLocalInput();}
+    setPanel(null);setPinMode(false);setTuneOpen(false);setAppearanceOpen(false);setZoomOpen(false);resetView();
+    setGameMode(true);
+    if(browserFsSupported&&!document.fullscreenElement){
+      toggleBrowserFullscreen();
+      const orientation=screen.orientation as (ScreenOrientation&{lock?:(o:string)=>Promise<void>})|undefined;
+      window.setTimeout(()=>{void orientation?.lock?.("landscape").catch(()=>{});},300);
+    }
+  };
+  const closeGameMode=()=>{
+    setGameMode(false);
+    try{(screen.orientation as ScreenOrientation|undefined)?.unlock?.();}catch{/* not lockable here */}
+  };
   const openBrowserNotes=()=>{
     releaseSimpleHolds();inputLockedRef.current=true;link.setInputLocked?.(true);
     clearLocalInput();setNotesOpen(true);
@@ -3492,7 +3516,7 @@ export function ControlScreen({
     >
       {pcKeysNotice}
       {/* ==== top toolbar — flex sibling (shrinks video); collapsible like the bottom dock ==== */}
-      {!immersive && !topCollapsed && !pipView && (
+      {!immersive && !topCollapsed && !chromeHidden && (
         <div
           data-remote-topbar
           className="relative z-40 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-base px-2 py-1.5"
@@ -3576,6 +3600,15 @@ export function ControlScreen({
           </div>
 
           <div role="group" aria-label="Remote display controls" className="flex min-w-0 items-center gap-1 overflow-x-auto [&>*]:shrink-0" style={{ scrollbarWidth: "none" }}>
+            <button
+              type="button"
+              onClick={openGameMode}
+              className="flex h-8 items-center gap-1.5 rounded-lg bg-accent-3/20 px-2 text-xs font-700 text-accent-3 active:scale-95"
+              title="Game mode: joystick, look and Xbox buttons over the picture"
+              aria-label="Open game mode"
+            >
+              <Gamepad2 className="h-4 w-4" /> Game
+            </button>
             {inputLockButton}
             {notesButton}
             {popoutMonitor != null ? (
@@ -3882,7 +3915,7 @@ export function ControlScreen({
           }}
         />
         <canvas ref={transitionCanvasRef} hidden aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
-        {showRemoteCursor && connected && cursorScreen && !pipView && (
+        {showRemoteCursor && connected && cursorScreen && !chromeHidden && (
           <RemoteCursor elRef={cursorElRef} x={cursorScreen.x} y={cursorScreen.y} kind={cursorKind} dragging={dragging} fx={cursorFx} />
         )}
         {/* App-icon placeholder for the ~1s gap before the first frame arrives. */}
@@ -3930,7 +3963,7 @@ export function ControlScreen({
       </div>
 
       {/* ---- collapsed top / immersive restore chips (same pattern as bottom Controls) ---- */}
-      {(immersive || topCollapsed) && !pipView && (
+      {(immersive || topCollapsed) && !chromeHidden && (
         <div
           className="pointer-events-none absolute left-2 right-2 z-40 flex items-center justify-between gap-1.5"
           // Edge-flush on purpose: the stream itself paints under the notch, so the
@@ -3994,7 +4027,7 @@ export function ControlScreen({
 
       {/* ---- performance / debug HUD — top strip (below the toolbar), height-capped,
            collapsible to a one-row compact form ---- */}
-      {showStats && !immersive && !topCollapsed && !pipView && (
+      {showStats && !immersive && !topCollapsed && !chromeHidden && (
         <StatVerboseCtx.Provider value={statsVerbose}>
         <div
           className={`absolute left-2 right-2 z-30 mx-auto max-w-[110rem] rounded-xl border border-white/[0.1] p-2 text-[9px] leading-snug text-ink-soft shadow-float ${
@@ -4544,11 +4577,22 @@ export function ControlScreen({
         onHints={setTuneHints}
         env={{ nativePossible: nativeDecoderPossible() }}
       />
+      {gameMode && !pipView && (
+        <GameMode
+          link={link}
+          connected={connected}
+          padAvailable={padAvailable}
+          hasAudio={hasAudio}
+          soundOn={soundOn}
+          onToggleSound={toggleSound}
+          onExit={closeGameMode}
+        />
+      )}
       <DesktopAppearanceSheet open={appearanceOpen&&!pipView&&!immersive} onClose={()=>setAppearanceOpen(false)} link={link}/>
       {notesOpen&&!pipView&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[100] grid place-items-center bg-black/80 text-sm text-white">Opening Notes…<button type="button" onClick={closeBrowserNotes}>Close notes</button></div>}><BrowserNotesPanel onClose={closeBrowserNotes}/></Suspense>}
 
       {/* ---- free-place pinned quick buttons (drag in Pin mode; positions + styles saved) ---- */}
-      {pinnedDefs.length > 0 && !pipView && !inputLocked && (
+      {pinnedDefs.length > 0 && !chromeHidden && !inputLocked && (
         <div
           ref={pinLayerRef}
           className={`pointer-events-none absolute inset-0 z-30 ${pinMode ? "overflow-visible" : "overflow-hidden"}`}
@@ -4600,7 +4644,7 @@ export function ControlScreen({
       )}
 
       {/* ---- free-place scroll strip (one-handed scrolling; drag/resize in Pin mode) ---- */}
-      {scrollPad.on && !pipView && !inputLocked && (
+      {scrollPad.on && !chromeHidden && !inputLocked && (
         <div
           ref={scrollPadLayerRef}
           // Pin mode has to show the close/resize handles, which sit outside the
@@ -4652,7 +4696,7 @@ export function ControlScreen({
       </AnimatePresence>
 
       {/* ---- "tap to type" — phone fallback when auto-focus needs a gesture ---- */}
-      {!typing && pcTextField && !questBrowser && !pipView && !inputLocked && (
+      {!typing && pcTextField && !questBrowser && !chromeHidden && !inputLocked && (
         <motion.button
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -4665,7 +4709,7 @@ export function ControlScreen({
       )}
 
       {/* ---- collapsed-dock helpers: stay visible while typing (Controls must not vanish) ---- */}
-      {(immersive || dockCollapsed) && !pipView && (
+      {(immersive || dockCollapsed) && !chromeHidden && (
         <div
           className="pointer-events-none absolute bottom-2 left-2 right-2 z-40 flex items-center justify-between"
           style={{ marginBottom: "env(safe-area-inset-bottom)" }}
@@ -4708,7 +4752,7 @@ export function ControlScreen({
 
       {/* ---- Quest right click armed: says what the next tap does, never takes it ---- */}
       <AnimatePresence>
-        {questBrowser && targetRightClick.armed && !pipView && (
+        {questBrowser && targetRightClick.armed && !chromeHidden && (
           <motion.div
             key="right-click-hint"
             role="status"
@@ -4822,7 +4866,7 @@ export function ControlScreen({
       )}
 
       {/* ==== bottom control bar ==== */}
-      {!immersive && !dockCollapsed && !pipView && (
+      {!immersive && !dockCollapsed && !chromeHidden && (
         <motion.div
           initial={{ y: 32, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -5211,6 +5255,14 @@ export function ControlScreen({
                   className="flex min-w-0 flex-1 origin-left items-center gap-1.5 overflow-x-auto py-1.5 pr-2"
                   style={{ zoom: toolbarScaleOf(chrome, "game") }}
                 >
+                <button
+                  type="button"
+                  onClick={openGameMode}
+                  className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-accent-3 px-3 text-xs font-700 text-white"
+                  title="Joystick, look and Xbox buttons over the picture"
+                >
+                  <Gamepad2 className="h-4 w-4" /> Game mode
+                </button>
                 <PinModeToggle active={pinMode} onClick={() => setPinMode((v) => !v)} />
                 <button
                   type="button"

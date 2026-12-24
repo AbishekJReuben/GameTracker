@@ -16,7 +16,7 @@
 import type { ControlMsg } from "./links";
 
 // XInput button bits — must match `vigem_client::XButtons`.
-const XB = {
+export const XB = {
   UP: 0x0001,
   DOWN: 0x0002,
   LEFT: 0x0004,

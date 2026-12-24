@@ -2382,3 +2382,31 @@ PC. Research and the user's decisions: the shared notes file `physical-keyboard-
 - **Test:** `cargo test --lib physkeys -- --include-ignored` injects every key class and checks
   what Windows sees from a low-level hook that swallows each injected key, so nothing reaches
   other apps. The browser side is `physicalKeyboard.test.tsx` + `links.inputLock.test.ts`.
+
+---
+
+## 26. Game mode: thumb controls that reach games (3.9.134) — do not regress
+
+`src/companion/screens/GameMode.tsx` is a full-screen layer over the Control screen (toolbar
+"Game", or the Game dock). `src/companion/gameMode.ts` holds the layouts and the engine that turns
+thumbs into messages, with no UI in it.
+
+- **Games read raw input, and three things broke it on the PC side (`remote/input.rs`):**
+  - The phone only sent absolute positions (`move`). A game's camera ignores those; it needs
+    `moverel`.
+  - enigo's "relative" move on Windows is sent as an absolute one. `relative_move()` calls
+    `SendInput` with `MOUSEEVENTF_MOVE` alone. Don't go back to `Coordinate::Rel`.
+  - A click was pressed and released in the same instant, which a game that polls once per frame
+    can miss. `Click` now holds the button for `CLICK_HOLD` (50 ms) and `finish_click` ends it
+    before anything that would turn it into a drag or drop its modifier.
+- **Two outputs.** "Xbox pad" (default) sends whole `gamepad` states to the ViGEm pad; "Keyboard +
+  mouse" sends physical keys, `down`/`up` and `moverel`. The Xbox tab is always the pad. Never send
+  a pad message in keyboard + mouse mode: a pad appearing flips a game's prompts.
+- **Looking on a pad** pays finger travel out as stick time (`LookStick`): the same distance is the
+  same turn at any speed. A held pad is re-sent about twice a second, because the PC centres a silent one.
+- Taps last at least `MIN_HOLD_MS`; refused releases are retried; blur, hiding the page, changing
+  layout or losing the link lets go of everything.
+- While it's open the physical-controller bridge and the auto-keyboard are off, and all other
+  chrome is hidden through `chromeHidden`.
+- Check what Windows really receives with
+  `cargo test --lib game_input_reaches -- --ignored --nocapture`.

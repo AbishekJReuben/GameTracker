@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game mode prototype</title>
+<meta name="claude:search" content="A playable prototype of a phone game-streaming screen: a floating joystick on the left, drag-to-look on the right, and thumb-reach action buttons over a stand-in 3D street at sunset. Switch between on foot, driving and menu layouts, choose Xbox pad or keyboard and mouse, and drag buttons to rearrange them. Similar to touch controls in Steam Link or Xbox cloud gaming.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#06070d;--panel:#11131f;--line:rgba(255,255,255,.14);--ink:#eef1fb;--soft:#aeb6d4;--hot:#22d3ee;--on:#06232a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+body{overflow-x:clip}html:has(#stage.full){overflow:hidden}html:has(#stage.full) body{overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+h1,h2{font-family:Sora,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,4vw,36px)}h2{font-size:22px}
+.wrap{max-width:1160px;margin:auto;padding:20px max(16px,3vw) 56px}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.head p{margin:4px 0 0;color:var(--soft)}
+.go{background:var(--hot);color:var(--on);border:0;border-radius:12px;font-weight:700;padding:12px 20px;min-height:48px}
+
+/* ---------- the phone screen ---------- */
+#stage{position:relative;width:100%;aspect-ratio:19.5/9;overflow:hidden;border-radius:26px;background:#1a1030;container-type:size;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 0 0 8px #181b29,0 0 0 9px #353a52}
+#stage.full{position:fixed;z-index:9;border-radius:0;box-shadow:none;aspect-ratio:auto;left:0;top:0;width:100vw;width:100dvw;height:100vh;height:100dvh}
+#stage.full.turn{width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+#stage>*{--u:calc(100cqh/390)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ui{position:absolute;inset:0;font-size:calc(var(--u)*12)}
+.btn{position:absolute;display:grid;place-items:center;align-content:center;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:rgba(9,11,20,.58);color:#fff;transform:translate(50%,50%);line-height:1;pointer-events:none;opacity:var(--op,.85);transition:transform .08s}
+.btn svg,.bar svg{width:calc(var(--u)*20);height:calc(var(--u)*20);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn b{font-size:max(9px,calc(var(--u)*10.5));font-weight:600;margin-top:.25em;white-space:nowrap}
+.btn.big svg{width:calc(var(--u)*30);height:calc(var(--u)*30)}
+.btn.fire{background:rgba(251,93,106,.4);border-color:#ff98a1}
+.btn.down{background:var(--hot);color:var(--on);border-color:#fff;opacity:1;transform:translate(50%,50%) scale(.93)}
+.edit .btn{border-style:dashed}
+.btn.pick{border:2.5px solid var(--hot);opacity:1}
+#ring{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);background:rgba(9,11,20,.3);transform:translate(-50%,50%);pointer-events:none;opacity:var(--op,.85)}
+#ring.run{border-color:var(--hot);border-width:3px}
+#ring i{position:absolute;font:700 calc(var(--u)*13)/1 Inter,system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a;transform:translate(-50%,-50%)}
+#ring i.on{color:var(--hot)}
+#nub{position:absolute;left:50%;top:50%;width:44%;height:44%;border-radius:50%;background:rgba(255,255,255,.88);transform:translate(-50%,-50%)}
+#runtip{position:absolute;left:50%;top:-3.4em;transform:translateX(-50%);white-space:nowrap;font-weight:700;color:var(--hot);opacity:0}
+#ring.run #runtip{opacity:1}
+.bar{position:absolute;display:flex;gap:calc(var(--u)*6);align-items:center;top:calc(var(--u)*10)}
+.bar button{height:calc(var(--u)*44);min-width:calc(var(--u)*44);display:inline-flex;align-items:center;justify-content:center;gap:.4em;padding:0 .8em;border:0;border-radius:calc(var(--u)*13);background:rgba(9,11,20,.62);color:#fff;font-weight:600;white-space:nowrap}
+.bar button[aria-pressed=true]{background:#fff;color:#0b0d16}
+#left{left:calc(var(--u)*16)}#right{right:calc(var(--u)*16)}
+#mid{left:50%;transform:translateX(-50%);gap:0;background:rgba(9,11,20,.62);border-radius:calc(var(--u)*13)}
+#mid button{background:none}#mid button[aria-pressed=true]{background:#fff}
+#sent{position:absolute;bottom:calc(var(--u)*10);left:44%;transform:translateX(-50%);background:rgba(9,11,20,.72);border-radius:9px;padding:.4em .8em;white-space:nowrap;font-weight:600;pointer-events:none;font-variant-numeric:tabular-nums}
+.sheet{position:absolute;left:50%;top:calc(var(--u)*60);transform:translateX(-50%);width:min(calc(var(--u)*400),92%);max-height:calc(100% - var(--u)*66);overflow:auto;background:#11131ff5;border:1px solid var(--line);border-radius:calc(var(--u)*18);padding:calc(var(--u)*8) calc(var(--u)*14);display:grid;gap:calc(var(--u)*3);transition:opacity .12s;touch-action:pan-y;font-size:calc(var(--u)*13)}
+.sheet[hidden]{display:none}.drag .sheet{opacity:.12}
+@container (max-height:250px){.btn b,#sent{display:none}}
+.sheet label,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:calc(var(--u)*38)}
+.sheet input[type=range]{width:52%;accent-color:var(--hot);height:calc(var(--u)*34);touch-action:none}
+.sheet select,.sheet button{min-height:calc(var(--u)*40);border-radius:10px;border:1px solid var(--line);background:#1d2132;padding:0 .9em}
+.sheet .done{background:var(--hot);color:var(--on);font-weight:700;border:0}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.seg button[aria-pressed=true]{background:#fff;color:#0b0d16}
+.note{color:var(--soft);margin:10px 2px 0;font-size:14px}
+
+/* ---------- under the prototype ---------- */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:36px 48px;margin-top:44px}
+.two p{color:var(--soft);max-width:62ch}
+dl{margin:14px 0 0;display:grid;grid-template-columns:auto 1fr;gap:0 20px}
+dt,dd{margin:0;padding:11px 0;border-top:1px solid var(--line)}
+dt{font-weight:600}dd{color:var(--soft)}dd b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div><h1>Game mode</h1><p>Left thumb moves, right thumb looks. Hold Fire and keep dragging to aim while shooting.</p></div>
+    <button class="go" id="go">Play full screen</button>
+  </div>
+
+  <div id="stage" aria-label="Playable prototype of the game controls">
+    <canvas id="cv"></canvas>
+    <div id="ui">
+      <div id="ring"><i style="left:50%;top:-10%">W</i><i style="left:-10%;top:50%">A</i><i style="left:50%;top:110%">S</i><i style="left:110%;top:50%">D</i><span id="nub"></span><span id="runtip">Sprint</span></div>
+      <div id="btns"></div>
+      <div id="sent" aria-live="off">Sending: nothing</div>
+      <div class="bar" id="left"><button id="exit" aria-label="Back to desktop controls"></button></div>
+      <div class="bar" id="mid"></div>
+      <div class="bar" id="right"><button id="feel" aria-label="Feel settings"></button><button id="edit" aria-label="Edit layout"></button></div>
+      <div class="sheet" id="feelSheet" hidden>
+        <div class="row"><span>Send as</span><span class="seg" id="out"><button data-v="pad">Xbox pad</button><button data-v="kbm">Keyboard + mouse</button></span></div>
+        <label>Look speed<input type="range" id="look" min="20" max="250"></label>
+        <label>Look speed while aiming<input type="range" id="ads" min="10" max="150"></label>
+        <label>Button opacity<input type="range" id="op" min="25" max="100"></label>
+        <div class="row"><span>Joystick</span><span class="seg" id="float"><button data-v="1">Follows thumb</button><button data-v="0">Fixed</button></span></div>
+        <div class="row"><span>Aim button</span><span class="seg" id="aimT"><button data-v="0">Hold</button><button data-v="1">Tap to lock</button></span></div>
+        <button class="done" data-close>Done</button>
+      </div>
+      <div class="sheet" id="editSheet" hidden>
+        <div class="row"><span id="pickName">Drag any button to move it. Tap one to change it.</span></div>
+        <div id="pickTools" hidden>
+          <label>Sends<select id="bind"></select></label>
+          <label>Size<input type="range" id="size" min="22" max="56"></label>
+        </div>
+        <div class="row"><button id="undo">Undo</button><button id="del" disabled>Remove</button><button id="reset">Reset</button><button class="done" data-close>Done</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The street is a stand-in scene, not the game. With a mouse you can only press one thing at a time, so try it on your phone. On a PC, WASD also moves.</p>
+
+  <div class="two">
+    <section>
+      <h2>Why the camera ignored you</h2>
+      <p>The emulator reads the mouse as raw movement: how far it moved since last time. GameTracker sends a screen position instead, even in trackpad mode. This is what a raw-input program on your PC received from each:</p>
+      <dl><dt>Sent today</dt><dd>“Absolute”, <b>31769, 46042</b></dd><dt>What games need</dt><dd>“Relative”, <b>+1, 0</b></dd></dl>
+      <p>A tap also presses and releases the button in the same instant. A game that checks its buttons once per frame can miss that, so taps will be held for about three frames.</p>
+    </section>
+    <section>
+      <h2>Two ways to send it</h2>
+      <dl><dt>Xbox pad</dt><dd>Best for GTA VI here. The emulator expects a controller, and the joystick stays analog, so a small push walks and a full push runs.</dd><dt>Keyboard + mouse</dt><dd>For ordinary PC games. The joystick presses W, A, S and D, and looking sends real mouse movement.</dd></dl>
+      <p>Buttons follow the emulator’s Xbox layout. Some of its keyboard defaults still need checking against its own controls page.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+{
+const ICON={"crosshair":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"22\" x2=\"18\" y1=\"12\" y2=\"12\"/><line x1=\"6\" x2=\"2\" y1=\"12\" y2=\"12\"/><line x1=\"12\" x2=\"12\" y1=\"6\" y2=\"2\"/><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"18\"/>","scan":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/>","arrow-up":"<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>","shield":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/>","refresh-cw":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>","chevrons-down":"<path d=\"m7 6 5 5 5-5\"/><path d=\"m7 13 5 5 5-5\"/>","car":"<path d=\"M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2\"/><circle cx=\"7\" cy=\"17\" r=\"2\"/><path d=\"M9 17h6\"/><circle cx=\"17\" cy=\"17\" r=\"2\"/>","circle-dot-dashed":"<path d=\"M10.1 2.18a9.93 9.93 0 0 1 3.8 0\"/><path d=\"M17.6 3.71a9.95 9.95 0 0 1 2.69 2.7\"/><path d=\"M21.82 10.1a9.93 9.93 0 0 1 0 3.8\"/><path d=\"M20.29 17.6a9.95 9.95 0 0 1-2.7 2.69\"/><path d=\"M13.9 21.82a9.94 9.94 0 0 1-3.8 0\"/><path d=\"M6.4 20.29a9.95 9.95 0 0 1-2.69-2.7\"/><path d=\"M2.18 13.9a9.93 9.93 0 0 1 0-3.8\"/><path d=\"M3.71 6.4a9.95 9.95 0 0 1 2.7-2.69\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\"/><path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\"/><path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\"/><path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\"/>","smartphone":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/>","chevrons-up":"<path d=\"m17 11-5-5-5 5\"/><path d=\"m17 18-5-5-5 5\"/>","octagon-x":"<path d=\"m15 9-6 6\"/><path d=\"M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z\"/><path d=\"m9 9 6 6\"/>","circle-parking":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9 17V7h4a3 3 0 0 1 0 6H9\"/>","megaphone":"<path d=\"M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/><path d=\"M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14\"/><path d=\"M8 6v8\"/>","log-out":"<path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/>","radio":"<path d=\"M16.247 7.761a6 6 0 0 1 0 8.478\"/><path d=\"M19.075 4.933a10 10 0 0 1 0 14.134\"/><path d=\"M4.925 19.067a10 10 0 0 1 0-14.134\"/><path d=\"M7.753 16.239a6 6 0 0 1 0-8.478\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>","video":"<path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\"/><rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","undo-2":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>","chevron-left":"<path d=\"m15 18-6-6 6-6\"/>","chevron-right":"<path d=\"m9 18 6-6-6-6\"/>","pause":"<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>","monitor":"<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>","sliders-horizontal":"<path d=\"M10 5H3\"/><path d=\"M12 19H3\"/><path d=\"M14 3v4\"/><path d=\"M16 17v4\"/><path d=\"M21 12h-9\"/><path d=\"M21 19h-5\"/><path d=\"M21 5h-7\"/><path d=\"M8 10v4\"/><path d=\"M8 12H3\"/>","move":"<path d=\"M12 2v20\"/><path d=\"m15 19-3 3-3-3\"/><path d=\"m19 9 3 3-3 3\"/><path d=\"M2 12h20\"/><path d=\"m5 9-3 3 3 3\"/><path d=\"m9 5 3-3 3 3\"/>"};
+const $=i=>document.getElementById(i),svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]||''}</svg>`;
+const stage=$('stage'),cv=$('cv'),g=cv.getContext('2d');
+// id, label, icon, centre from right, centre from bottom, radius, Xbox control, key
+const B=(id,label,icon,r,b,s,pad,key,x)=>({id,label,icon,r,b,s,pad,key,...x});
+const BASE={
+ foot:[B('fire','','crosshair',116,122,40,'RT','Left mouse',{fire:1}),B('aim','Aim','scan',106,214,31,'LT','Right mouse',{aim:1}),
+  B('jump','Jump','arrow-up',50,68,27,'X','Space'),B('cover','Cover','shield',46,142,25,'RB','Q'),B('reload','Reload','refresh-cw',180,64,25,'B','R'),
+  B('crouch','Crouch','chevrons-down',118,38,25,'LS','Ctrl'),B('car','Get in','car',198,142,27,'Y','F'),B('wheel','Weapons','circle-dot-dashed',46,214,25,'LB','Tab'),
+  B('use','Interact','hand',182,210,25,'D-pad right','E'),B('phone','Phone','smartphone',800,250,25,'D-pad up','Up arrow',{fromLeft:50})],
+ car:[B('gas','Gas','chevrons-up',68,98,42,'RT','Left mouse',{tall:1}),B('brake','Brake','octagon-x',160,76,34,'LT','Right mouse'),
+  B('hand','Handbrake','circle-parking',158,160,28,'A','Shift'),B('shoot','Shoot','crosshair',70,198,31,'RB','Q',{fire:1}),B('horn','Horn','megaphone',230,120,25,'LS','Ctrl'),
+  B('out','Get out','log-out',144,236,25,'Y','F'),B('radio','Radio','radio',216,196,25,'D-pad left','Left arrow'),B('view','Camera','video',800,250,25,'View','V',{fromLeft:50})],
+ menu:[B('ok','Select','check',60,96,36,'A','Enter'),B('back','Back','undo-2',148,72,30,'B','Backspace'),B('tabL','','chevron-left',150,190,28,'LB','Q'),B('tabR','','chevron-right',62,190,28,'RB','E'),
+  B('start','Pause','pause',230,60,25,'Menu','Esc')]};
+const PADS=['A','B','X','Y','LB','RB','LT','RT','LS','RS','LS + RS','D-pad up','D-pad down','D-pad left','D-pad right','Menu','View'];
+const KEYS=['Left mouse','Right mouse','Middle mouse','Space','Shift','Ctrl','Tab','Caps Lock','Esc','Enter','Backspace','E','F','Q','R','G','B','C','V','M','1','2','3','4','Up arrow','Down arrow','Left arrow','Right arrow'];
+const copy=o=>JSON.parse(JSON.stringify(o));
+const S={mode:'foot',out:'pad',look:100,ads:55,op:85,float:1,aimT:0,lay:copy(BASE)};
+try{const o=JSON.parse(localStorage.getItem('gt.gamemode.v1')||'null');if(o&&o.lay)Object.assign(S,o)}catch{}
+const save=()=>{try{localStorage.setItem('gt.gamemode.v1',JSON.stringify(S))}catch{}};
+let W=0,H=0,U=1,editing=false,pick=null,undo=[];
+const P=new Map(),held=new Map();            // pointers, pressed controls
+let stick={x:0,y:0,run:false,ox:0,oy:0,on:false},keys={},lookOut=[0,0],lookT=0,aimLock=false,flash=0;
+const cam={x:-1,z:0,yaw:-.42,pitch:.02,speed:0,fov:1,walk:0};
+
+const cx=b=>b.fromLeft!=null?b.fromLeft*U:W-b.r*U, cy=b=>H-b.b*U;
+const list=()=>S.lay[S.mode];
+function place(){
+ $('btns').innerHTML=list().map(b=>`<div class="btn${b.s>34?' big':''}${b.fire?' fire':''}" id="b-${b.id}" style="${b.fromLeft!=null?`right:calc(100% - var(--u)*${b.fromLeft})`:`right:calc(var(--u)*${b.r})`};bottom:calc(var(--u)*${b.b});width:calc(var(--u)*${b.s*2});height:calc(var(--u)*${b.s*2})">${svg(b.icon)}${b.label?`<b>${b.label}</b>`:''}</div>`).join('');
+ stage.style.setProperty('--op',S.op/100);stage.classList.toggle('edit',editing);marks();ringAt();
+ for(const b of $('mid').children)b.setAttribute('aria-pressed',b.dataset.v===S.mode);
+ for(const [id,k] of [['out','out'],['float','float'],['aimT','aimT']])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===String(S[k]));
+ $('look').value=S.look;$('ads').value=S.ads;$('op').value=S.op;
+}
+const marks=()=>{for(const b of list()){const e=$('b-'+b.id);if(!e)continue;e.classList.toggle('down',held.has(b.id));e.classList.toggle('pick',editing&&pick===b.id)}};
+const R=60;
+function ringAt(){const r=$('ring'),x=stick.on?stick.ox/U:122,y=stick.on?(H-stick.oy)/U:112;
+ r.style.cssText=`left:calc(var(--u)*${x});bottom:calc(var(--u)*${y});width:calc(var(--u)*${R*2});height:calc(var(--u)*${R*2})`;
+ $('nub').style.left=50+stick.x*42+'%';$('nub').style.top=50-stick.y*42+'%';r.classList.toggle('run',stick.run);
+ const on=[stick.y>.38,stick.x<-.38,stick.y<-.38,stick.x>.38];[...r.querySelectorAll('i')].forEach((e,i)=>{e.style.display=S.out==='kbm'&&S.mode!=='menu'?'':'none';e.classList.toggle('on',on[i])})}
+function say(){const o=[],m=Math.hypot(stick.x,stick.y);
+ if(S.out==='kbm'){if(stick.y>.38)o.push('W');if(stick.x<-.38)o.push('A');if(stick.y<-.38)o.push('S');if(stick.x>.38)o.push('D');if(stick.run)o.push('Shift')}
+ else if(m>.12){o.push(`left stick ${stick.x.toFixed(1)}, ${stick.y.toFixed(1)}`);if(stick.run)o.push('A')}
+ for(const b of held.values())o.push(S.out==='pad'?b.pad:b.key);
+ if(performance.now()-lookT<140){const [a,c]=lookOut.map(v=>(v>0?'+':'')+Math.round(v));o.push(S.out==='kbm'?`mouse ${a}, ${c}`:`right stick ${a}, ${c}`)}
+ const t='Sending: '+(o.join('  +  ')||'nothing');if($('sent').textContent!==t)$('sent').textContent=t}
+
+/* ---------- touch ---------- */
+const at=e=>{if(stage.classList.contains('turn'))return[e.clientY,innerWidth-e.clientX];const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const hit=(x,y)=>{let best=null,d=1;for(const b of list()){const q=Math.hypot(x-cx(b),y-cy(b))/(b.s*U*1.12);if(q<d){d=q;best=b}}return best};
+const buzz=n=>{try{navigator.vibrate?.(n)}catch{}};
+const steer=(x,y)=>{let dx=(x-stick.ox)/(R*U),dy=(stick.oy-y)/(R*U);const m=Math.hypot(dx,dy),was=stick.run;stick.run=S.mode==='foot'&&m>1.35;if(stick.run&&!was)buzz(12);if(m>1){dx/=m;dy/=m}stick.x=dx;stick.y=dy;ringAt()};
+stage.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,.sheet'))return;e.preventDefault();try{stage.setPointerCapture(e.pointerId)}catch{}
+ const [x,y]=at(e),b=hit(x,y);
+ if(editing){pick=b?b.id:null;if(b){undo.push(copy(S.lay));if(undo.length>40)undo.shift();P.set(e.pointerId,{t:'move',b,x,y});stage.classList.add('drag')}tools();marks();return}
+ if(!$('feelSheet').hidden){$('feelSheet').hidden=true;return}
+ if(b){P.set(e.pointerId,{t:'btn',b,x,y});buzz(8);if(b.aim&&S.aimT&&aimLock){aimLock=false;held.delete(b.id)}else{held.set(b.id,b);if(b.aim&&S.aimT)aimLock=true}if(b.fire)flash=1;marks();return}
+ if(x<W*.42&&y>H*.2&&!stick.on){stick.on=true;stick.ox=S.float?Math.max(x,R*U*.9):122*U;stick.oy=S.float?Math.min(y,H-R*U*.8):H-112*U;P.set(e.pointerId,{t:'stick'});steer(x,y);return}
+ P.set(e.pointerId,{t:'look',x,y})});
+stage.addEventListener('pointermove',e=>{const p=P.get(e.pointerId);if(!p)return;const [x,y]=at(e);
+ if(p.t==='stick')return steer(x,y);
+ const dx=x-p.x,dy=y-p.y;p.x=x;p.y=y;
+ if(p.t==='move'){const b=p.b;if(b.fromLeft!=null){b.r=Math.round((W-b.fromLeft*U)/U);delete b.fromLeft}b.r=Math.max(b.s,Math.min(W/U-b.s,b.r-dx/U));b.b=Math.max(b.s,Math.min(330-b.s,b.b-dy/U));const el=$('b-'+b.id);el.style.right=`calc(var(--u)*${b.r})`;el.style.bottom=`calc(var(--u)*${b.b})`;return}
+ const aiming=[...held.values()].some(b=>b.aim),k=(aiming?S.ads:S.look)/100;
+ cam.yaw+=dx/W*3.4*k;cam.pitch=Math.max(-.5,Math.min(.6,cam.pitch-dy/W*2.6*k));lookOut=[dx*k*2,dy*k*2];lookT=performance.now()});
+const up=e=>{const p=P.get(e.pointerId);if(!p)return;P.delete(e.pointerId);
+ if(p.t==='stick'){stick={x:0,y:0,run:false,on:false,ox:0,oy:0};ringAt()}
+ if(p.t==='btn'&&!(p.b.aim&&S.aimT)){held.delete(p.b.id);marks();
+  if(p.b.id==='car')setMode('car');else if(p.b.id==='out')setMode('foot')}
+ if(p.t==='move'){stage.classList.remove('drag');save()}};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);stage.addEventListener('contextmenu',e=>e.preventDefault());
+const letGo=()=>{P.clear();held.clear();aimLock=false;keys={};stick={x:0,y:0,run:false,on:false,ox:0,oy:0};marks();ringAt()};
+addEventListener('blur',letGo);
+const wasd=()=>{if(stick.on)return;stick.x=(keys.d|0)-(keys.a|0);stick.y=(keys.w|0)-(keys.s|0);stick.run=!!keys.shift&&S.mode==='foot'&&!!(stick.x||stick.y);ringAt()};
+for(const [n,v] of [['keydown',1],['keyup',0]])addEventListener(n,e=>{const k=e.key.toLowerCase();if(k==='escape'&&v)leave();if('wasd'.includes(k)||k==='shift'){if(e.target.closest('input,select'))return;keys[k]=v;wasd()}});
+
+/* ---------- controls ---------- */
+function setMode(m){S.mode=m;letGo();pick=null;tools();place();save()}
+$('mid').innerHTML=[['foot','On foot'],['car','Driving'],['menu','Menus']].map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('');
+$('mid').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v)setMode(v)};
+$('exit').innerHTML=svg('monitor')+'Desktop';$('feel').innerHTML=svg('sliders-horizontal');$('edit').innerHTML=svg('move');
+$('exit').onclick=()=>leave();
+$('feel').onclick=()=>{closeEdit();$('feelSheet').hidden=!$('feelSheet').hidden};
+$('edit').onclick=()=>{$('feelSheet').hidden=true;if(editing)return closeEdit();letGo();editing=true;$('editSheet').hidden=false;tools();place()};
+function closeEdit(){editing=false;pick=null;$('editSheet').hidden=true;$('feelSheet').hidden=true;place();save()}
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=closeEdit;
+for(const id of ['out','float','aimT'])$(id).onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v==null)return;S[id]=id==='out'?v:+v;letGo();place();save()};
+for(const id of ['look','ads','op'])$(id).oninput=e=>{S[id]=+e.target.value;stage.style.setProperty('--op',S.op/100);save()};
+function tools(){const b=list().find(b=>b.id===pick);$('pickTools').hidden=!b;$('del').disabled=!b;$('undo').disabled=!undo.length;
+ $('pickName').textContent=b?(b.label||(b.fire?'Fire':'Change tab')):'Drag any button to move it. Tap one to change it.';
+ if(b){const k=S.out==='pad'?'pad':'key';$('bind').innerHTML=(S.out==='pad'?PADS:KEYS).map(v=>`<option${v===b[k]?' selected':''}>${v}</option>`).join('');$('size').value=b.s}}
+const change=f=>{const b=list().find(b=>b.id===pick);if(!b)return;undo.push(copy(S.lay));f(b);place();tools();save()};
+$('bind').onchange=e=>change(b=>{b[S.out==='pad'?'pad':'key']=e.target.value});
+$('size').onchange=e=>change(b=>{b.s=+e.target.value});
+$('del').onclick=()=>change(b=>{S.lay[S.mode]=list().filter(q=>q!==b);pick=null});
+$('undo').onclick=()=>{const o=undo.pop();if(o){S.lay=o;pick=null;place();tools();save()}};
+$('reset').onclick=()=>{undo.push(copy(S.lay));S.lay[S.mode]=copy(BASE[S.mode]);pick=null;place();tools();save()};
+$('go').onclick=async()=>{stage.classList.add('full');fit();try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation.lock('landscape')}catch{}fit()};
+function leave(){if(!stage.classList.contains('full'))return;stage.classList.remove('full','turn');letGo();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});fit()}
+let wasFs=false;document.addEventListener('fullscreenchange',()=>{const f=!!document.fullscreenElement;if(wasFs&&!f)leave();wasFs=f;fit()});
+function fit(){stage.classList.toggle('turn',stage.classList.contains('full')&&innerHeight>innerWidth);W=stage.clientWidth;H=stage.clientHeight;U=H/390;const d=Math.min(devicePixelRatio||1,1.5);cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);ringAt();scene()}
+const ro=new ResizeObserver(fit);ro.observe(stage);
+
+/* ---------- stand-in street ---------- */
+let F=1,hz=0,sn=0,cs=1;const CAMY=2.5,near=.4;
+const toCam=([x,y,z])=>{const a=x-cam.x,b=z-cam.z;return[a*cs-b*sn,y-CAMY,a*sn+b*cs]};
+function poly(pts,fill){const a=pts.map(toCam),o=[];
+ for(let i=0;i<a.length;i++){const p=a[i],q=a[(i+1)%a.length];if(p[2]>near)o.push(p);if((p[2]>near)!==(q[2]>near)){const t=(near-p[2])/(q[2]-p[2]);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,near])}}
+ if(o.length<3)return;g.beginPath();for(const p of o)g.lineTo(W/2+F*p[0]/p[2],hz-F*p[1]/p[2]);g.fillStyle=fill;g.fill()}
+const flat=(x0,x1,z0,z1,c,y=0)=>poly([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],c);
+const wall=(x,z0,z1,y0,y1,c)=>poly([[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]],c);
+const end=(z,x0,x1,y0,y1,c)=>poly([[x0,y0,z],[x0,y1,z],[x1,y1,z],[x1,y0,z]],c);
+const PAINT=[['#f4a7b9','#c46f8f'],['#8fd8d2','#5a9aa6'],['#f7d9a8','#c79a78'],['#b9a4e6','#7f6bb4'],['#f29a7e','#b8645f']];
+function palm(x,z){const p=toCam([x,0,z]);if(p[2]<1||p[2]>150)return;const s=F/p[2],X=W/2+s*p[0],Y=hz-s*p[1],h=8.5*s,l=x<0?-1:1;
+ g.lineCap='round';g.strokeStyle='#3a2340';g.lineWidth=Math.max(1,.34*s);g.beginPath();g.moveTo(X,Y);g.quadraticCurveTo(X+l*.1*h,Y-h*.6,X-l*.04*h,Y-h);g.stroke();
+ g.strokeStyle='#1f3a45';g.lineWidth=Math.max(1,.3*s);const tx=X-l*.04*h,ty=Y-h;for(let i=0;i<8;i++){const a=i/8*6.283,r=2.7*s;g.beginPath();g.moveTo(tx,ty);g.quadraticCurveTo(tx+Math.cos(a)*r*.6,ty-r*.42+Math.sin(a)*r*.2,tx+Math.cos(a)*r,ty+Math.sin(a)*r*.35+r*.2);g.stroke()}}
+function scene(){
+ F=W*.62*cam.fov;hz=H*.5+cam.pitch*F;sn=Math.sin(cam.yaw);cs=Math.cos(cam.yaw);
+ // camera space: x right, z forward. yaw>0 turns right.
+ let k=g.createLinearGradient(0,hz-H*.95,0,hz);k.addColorStop(0,'#2b1a5a');k.addColorStop(.5,'#b1407f');k.addColorStop(.82,'#ff8a5c');k.addColorStop(1,'#ffd08a');g.fillStyle=k;g.fillRect(0,0,W,H);
+ const sun=toCam([cam.x-400,58,cam.z+150]);if(sun[2]>1){const X=W/2+F*sun[0]/sun[2],Y=hz-F*sun[1]/sun[2];g.fillStyle='#fff0c2';g.beginPath();g.arc(X,Y,W*.045,0,7);g.fill()}
+ const a=cam.z-260,b=cam.z+260;g.fillStyle='#e09a78';g.fillRect(0,hz,W,Math.max(0,H-hz));
+ flat(-900,-34,cam.z-900,cam.z+900,'#5b4f93');flat(-46,-34,a,b,'#8f7fb8');flat(-34,-11,a,b,'#e8b58f');flat(-11,-7,a,b,'#a8829a');flat(-7,7,a,b,'#3b3350');flat(7,14,a,b,'#a8829a');flat(14,300,a,b,'#6b4f72');
+ for(let i=-14;i<15;i++){const z=Math.round(cam.z/9)*9+i*9;flat(-.14,.14,z,z+4,'#f3d58c',.01)}
+ const L=[];for(let i=-7;i<8;i++){const n=Math.round(cam.z/24)+i;L.push([Math.abs(n*24-cam.z),()=>{const z=n*24,[c,d]=PAINT[((n%5)+5)%5],h=11+((n*7%5)+5)%5*4;
+   if(cam.z<z-10)end(z-10,14,34,0,h,d);if(cam.z>z+10)end(z+10,14,34,0,h,d);wall(14,z-10,z+10,0,h,c);
+   for(let y=4.2;y<h-1.6;y+=3.3)wall(13.96,z-8.4,z+8.4,y,y+1.6,'#43305f');wall(13.94,z-9.2,z+9.2,.3,2.9,'#ffd9a0');wall(13.9,z-10,z+10,3,3.5,'#fff3e6')}])}
+ for(let i=-9;i<10;i++){const z=Math.round(cam.z/16)*16+i*16;for(const x of[-9.4,9.4])L.push([Math.hypot(x-cam.x,z-cam.z)-.1,()=>palm(x,z)])}
+ L.sort((p,q)=>q[0]-p[0]);for(const o of L)o[1]();
+ S.mode==='car'?car():S.mode==='foot'?hero():menu()}
+function hero(){const s=H*.0105*cam.fov,x=W*.43,y=H*1.02+Math.sin(cam.walk*2)*s*.6;g.save();g.translate(x,y);g.scale(s,s);const sw=Math.sin(cam.walk)*3*Math.min(1,cam.speed/3);
+ const box=(c,...a)=>{g.fillStyle=c;g.beginPath();g.roundRect(...a);g.fill()};
+ box('#27304f',-6,-22,5.4,24+sw,2);box('#1f2742',.6,-22,5.4,24-sw,2);box('#f2efe9',-8,-43,16,23,5);box('#cfc3cf',3,-43,5,23,[0,5,5,0]);box('#a86a4c',-11.4,-41+sw*.4,4,17,2);
+ const aim=[...held.values()].some(b=>b.aim||b.fire);if(aim){g.save();g.translate(8,-38);g.rotate(-.9);box('#a86a4c',-1,-2,15,4,2);box('#15161f',12,-3,8,3,1);g.restore()}else box('#8d563e',7.6,-41-sw*.4,4,17,2);
+ box('#a86a4c',-2,-47,4,6,1);box('#2a1a22',-5,-56,10,11,5);g.restore()}
+function car(){const s=H*.0088,x=W*.5,y=H*.93;g.save();g.translate(x,y);g.rotate(stick.x*.03);g.scale(s,s);const box=(c,...a)=>{g.fillStyle=c;g.beginPath();g.roundRect(...a);g.fill()};
+ g.fillStyle='rgba(20,10,35,.5)';g.beginPath();g.ellipse(0,1,31,4,0,0,7);g.fill();box('#15131f',-26,-9,9,11,3);box('#15131f',17,-9,9,11,3);
+ g.fillStyle='#0d8f9a';g.beginPath();g.moveTo(-17,-22);g.quadraticCurveTo(-13,-34,-8,-34);g.lineTo(8,-34);g.quadraticCurveTo(13,-34,17,-22);g.fill();g.fillStyle='#ffb48c';g.beginPath();g.moveTo(-13.5,-22.5);g.lineTo(-9,-32);g.lineTo(9,-32);g.lineTo(13.5,-22.5);g.fill();
+ box('#19b7c2',-28,-23,56,17,6);box('#0d8f9a',-28,-13,56,8,4);const br=held.has('brake');box(br?'#ff3b4e':'#a52745',-25,-19,13,4,2);box(br?'#ff3b4e':'#a52745',12,-19,13,4,2);box('#f2efe9',-7,-12,14,5,1);g.restore()}
+let sel=0,selT=0;function menu(){g.fillStyle='rgba(8,8,20,.72)';g.fillRect(0,0,W,H);g.font=`600 ${H*.052}px Sora,sans-serif`;['Resume','Map','Settings','Save game'].forEach((t,i)=>{const y=H*(.32+i*.12);if(i===sel){g.fillStyle='#fff';g.fillRect(W*.36,y-H*.06,W*.22,H*.09)}g.fillStyle=i===sel?'#10111c':'#fff';g.fillText(t,W*.375,y+H*.005)})}
+let last=performance.now();
+function tick(n){const dt=Math.min(.05,(n-last)/1000);last=n;
+ if(S.mode==='menu'){if(Math.abs(stick.y)>.5&&n-selT>220){sel=(sel+(stick.y<0?1:3))%4;selT=n}}
+ else{let f=stick.y,s=stick.x,v=stick.run?9:4;
+  if(S.mode==='car'){const go=(held.has('gas')||keys.w?1:0)-(held.has('brake')||keys.s?.6:0);cam.speed+=((go*26)-cam.speed)*dt*1.4;cam.yaw+=stick.x*dt*Math.min(1,Math.abs(cam.speed)/6)*.8;cam.z+=Math.cos(cam.yaw)*cam.speed*dt;cam.x+=Math.sin(cam.yaw)*cam.speed*dt}
+  else{const m=Math.hypot(f,s)*v;cam.speed+=(m-cam.speed)*Math.min(1,dt*10);cam.walk+=cam.speed*dt*2.2;cam.z+=(Math.cos(cam.yaw)*f-Math.sin(cam.yaw)*s)*v*dt;cam.x+=(Math.sin(cam.yaw)*f+Math.cos(cam.yaw)*s)*v*dt}
+  cam.x=Math.max(-30,Math.min(11,cam.x))}
+ const aim=[...held.values()].some(b=>b.aim);cam.fov+=((aim?1.55:1)-cam.fov)*Math.min(1,dt*12);
+ g.clearRect(0,0,W,H);scene();
+ if(S.mode!=='menu'){const fire=[...held.values()].some(b=>b.fire);if(fire&&n%110<55)flash=1;flash*=.7;
+  g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();const q=aim?5:8;g.arc(W/2,H/2,q,0,7);g.stroke();
+  if(flash>.1){g.globalAlpha=flash;g.fillStyle='#ffe08a';g.beginPath();for(let i=0;i<10;i++){const r=i%2?4:H*.04,a=i*.628+n;g.lineTo(W/2+Math.cos(a)*r,H/2+Math.sin(a)*r)}g.fill();g.globalAlpha=1}}
+ say();requestAnimationFrame(tick)}
+fit();place();requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

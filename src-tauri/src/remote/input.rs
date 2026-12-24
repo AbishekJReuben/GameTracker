@@ -4,7 +4,7 @@
 
 use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use serde::Deserialize;
-use std::{collections::{HashMap,HashSet},sync::{Arc,atomic::{AtomicBool,Ordering}}};
+use std::{collections::{HashMap,HashSet},sync::{Arc,atomic::{AtomicBool,Ordering}},time::{Duration,Instant}};
 
 /// A single control instruction from the companion app. Coordinates are
 /// normalized 0.0–1.0 relative to the streamed screen, so they survive scaling.
@@ -70,6 +70,26 @@ pub enum ControlEvent {
     /// keyup landed before the key and the PC saw a bare "c" typed after Ctrl
     /// was released. One wire message can't be reordered against itself.
     Seq { events: Vec<ControlEvent> },
+}
+
+/// How long a one-shot click holds the button. Press and release sent back to
+/// back are over before a game that reads its buttons once a frame looks.
+const CLICK_HOLD:Duration=Duration::from_millis(50);
+/// Events that may arrive while a click is still held. Everything else ends the
+/// click first, so a tap followed by a cursor move never becomes a drag and
+/// Ctrl+click finishes before Ctrl is released. Wrappers defer to their content.
+fn keeps_click_held(event:&ControlEvent)->bool{matches!(event,
+    ControlEvent::Owned{..}|ControlEvent::Epoch{..}|ControlEvent::Seq{..}|ControlEvent::InputMonitor{..}
+    |ControlEvent::Moverel{..}|ControlEvent::Gamepad(..)|ControlEvent::Pkeydown{..}|ControlEvent::Pkeyup{..})}
+/// Real relative mouse movement. Games read the mouse as raw input, where an
+/// absolute position (what enigo sends even for `Coordinate::Rel` on Windows)
+/// is not a movement at all, so the camera never turned.
+#[cfg(windows)]
+fn relative_move(dx:i32,dy:i32){
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput,INPUT,INPUT_0,INPUT_MOUSE,MOUSEEVENTF_MOVE,MOUSEINPUT};
+    if dx==0&&dy==0{return;}
+    let input=INPUT{r#type:INPUT_MOUSE,Anonymous:INPUT_0{mi:MOUSEINPUT{dx,dy,mouseData:0,dwFlags:MOUSEEVENTF_MOVE,time:0,dwExtraInfo:0}}};
+    unsafe{SendInput(&[input],std::mem::size_of::<INPUT>() as i32);}
 }
 
 fn button_for(name: &Option<String>) -> Button {
@@ -196,12 +216,14 @@ struct Controller {
     held_keys:Holds<Key>,
     held_phys:Holds<super::physkeys::PhysKey>,
     gamepad_owner:Option<String>,
+    /// A one-shot click whose button is still down, and when to let it go.
+    clicking:Option<(Button,Instant)>,
 }
 
 impl Controller {
     fn new() -> Option<Self> {
         let enigo = Enigo::new(&Settings::default()).ok()?;
-        let mut c = Self { enigo, mx: 0, my: 0, mw: 1920, mh: 1080,session_id:None,epoch_view:None,anchors:HashMap::new(),held_buttons:Holds(HashMap::new()),held_keys:Holds(HashMap::new()),held_phys:Holds(HashMap::new()),gamepad_owner:None };
+        let mut c = Self { enigo, mx: 0, my: 0, mw: 1920, mh: 1080,session_id:None,epoch_view:None,anchors:HashMap::new(),held_buttons:Holds(HashMap::new()),held_keys:Holds(HashMap::new()),held_phys:Holds(HashMap::new()),gamepad_owner:None,clicking:None };
         c.set_monitor(crate::remote::capture::selected_monitor());
         Some(c)
     }
@@ -245,6 +267,7 @@ impl Controller {
     /// virtual-desktop range preserves multi-monitor + negative offsets. Elsewhere,
     /// falls back to enigo's absolute move.
     fn move_abs(&mut self, px: i32, py: i32) {
+        self.finish_click();
         #[cfg(windows)]
         {
             use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -291,7 +314,10 @@ impl Controller {
         let owner=self.owner();apply_key(name,dir,owner,&mut self.held_keys,|key,direction|self.enigo.key(key,direction))
     }
 
+    fn finish_click(&mut self){if let Some((button,_))=self.clicking.take(){let _=self.enigo.button(button,Direction::Release);}}
+
     fn apply(&mut self, ev: ControlEvent) {
+        if !keeps_click_held(&ev){self.finish_click();}
         let _ = match ev {
             ControlEvent::Owned{session_id,authorized,event}=>{
                 let previous=self.session_id.replace(session_id.clone());
@@ -330,7 +356,9 @@ impl Controller {
                 Ok(())
             }
             ControlEvent::Moverel { dx, dy } => {
-                let result=self.enigo.move_mouse(dx,dy,Coordinate::Rel);self.remember_actual();result
+                #[cfg(windows)]let result:enigo::InputResult<()>={relative_move(dx,dy);Ok(())};
+                #[cfg(not(windows))]let result=self.enigo.move_mouse(dx,dy,Coordinate::Rel);
+                self.remember_actual();result
             }
             ControlEvent::Monitor { index } => {
                 self.set_monitor(index);
@@ -347,7 +375,7 @@ impl Controller {
                     self.move_abs(px, py);
                 }
                 if !self.valid_anchor(){return;}
-                let result=self.enigo.button(button, Direction::Click);if result.is_ok(){self.click_reaction();}result
+                let result=self.enigo.button(button, Direction::Press);if result.is_ok(){self.clicking=Some((button,Instant::now()+CLICK_HOLD));self.click_reaction();}result
             }
             ControlEvent::Down { button } => {
                 if !self.valid_anchor(){return;}
@@ -428,9 +456,17 @@ pub fn spawn_controller() -> Option<std::sync::mpsc::Sender<ControlEvent>> {
     let mut controller = Controller::new()?;
     std::thread::spawn(move || {
         #[cfg(windows)]let _dpi=super::display::DpiScope::physical();
-        while let Ok(ev) = rx.recv() {
-            controller.apply(ev);
+        use std::sync::mpsc::RecvTimeoutError;
+        loop {
+            let next=match controller.clicking{
+                Some((_,due))=>rx.recv_timeout(due.saturating_duration_since(Instant::now())),
+                None=>rx.recv().map_err(|_|RecvTimeoutError::Disconnected),
+            };
+            match next{Ok(ev)=>controller.apply(ev),Err(RecvTimeoutError::Timeout)=>{},Err(RecvTimeoutError::Disconnected)=>break}
+            // Also checked after an event: a stream of looks must not hold it on.
+            if controller.clicking.is_some_and(|(_,due)|Instant::now()>=due){controller.finish_click();}
         }
+        controller.finish_click();
     });
     Some(tx)
 }
@@ -519,6 +555,42 @@ fn request_recovery_release(tx:&std::sync::mpsc::Sender<ControlEvent>)->bool {
         assert!(!super::request_recovery_release(&tx));assert!(started.elapsed()<std::time::Duration::from_secs(1));
     }
     use super::*;
+    #[test]fn a_held_click_ends_before_anything_that_would_turn_it_into_a_drag_or_lose_its_modifier(){
+        for json in [r#"{"type":"move","x":0.5,"y":0.5}"#,r#"{"type":"click"}"#,r#"{"type":"down"}"#,r#"{"type":"up"}"#,r#"{"type":"scroll","dy":1}"#,r#"{"type":"keyup","name":"ctrl"}"#,r#"{"type":"text","value":"a"}"#]{
+            assert!(!keeps_click_held(&serde_json::from_str(json).unwrap()),"{json}");
+        }
+        for json in [r#"{"type":"moverel","dx":3,"dy":0}"#,r#"{"type":"gamepad","rx":0.5}"#,r#"{"type":"pkeydown","code":"KeyW"}"#]{
+            assert!(keeps_click_held(&serde_json::from_str(json).unwrap()),"{json}");
+        }
+        assert!(!keeps_click_held(&ControlEvent::ReleaseSession{session_id:"s".into()}));
+    }
+    /// Injects for real, through the shipping dispatcher: 1 px nudges, one click
+    /// and a virtual pad. A hook swallows the click, so no app gets it. Watch from
+    /// outside with a raw-input / XInput listener.
+    #[cfg(windows)]#[test]#[ignore]fn game_input_reaches_windows_as_games_read_it(){
+        use std::sync::Mutex;
+        use windows::Win32::{Foundation::{LPARAM,LRESULT,WPARAM},System::LibraryLoader::GetModuleHandleW,UI::WindowsAndMessaging::*};
+        static SEEN:Mutex<Vec<(u32,Instant)>>=Mutex::new(Vec::new());
+        unsafe extern "system" fn hook(code:i32,w:WPARAM,l:LPARAM)->LRESULT{
+            if code>=0{let m=&*(l.0 as *const MSLLHOOKSTRUCT);let kind=w.0 as u32;
+                if m.flags&1!=0&&(kind==WM_LBUTTONDOWN||kind==WM_LBUTTONUP){SEEN.lock().unwrap().push((kind,Instant::now()));return LRESULT(1);}}
+            CallNextHookEx(None,code,w,l)
+        }
+        let(ready,live)=std::sync::mpsc::channel();
+        std::thread::spawn(move||unsafe{
+            let _hook=SetWindowsHookExW(WH_MOUSE_LL,Some(hook),GetModuleHandleW(None).unwrap(),0).expect("hook");ready.send(()).unwrap();
+            let mut msg=MSG::default();while GetMessageW(&mut msg,None,0,0).as_bool(){DispatchMessageW(&msg);}
+        });
+        live.recv().unwrap();
+        let tx=spawn_controller().unwrap();let send=|json:&str|tx.send(serde_json::from_str(json).unwrap()).unwrap();
+        send(r#"{"type":"moverel","dx":1,"dy":0}"#);std::thread::sleep(Duration::from_millis(60));
+        send(r#"{"type":"moverel","dx":-1,"dy":0}"#);std::thread::sleep(Duration::from_millis(60));
+        send(r#"{"type":"click"}"#);std::thread::sleep(Duration::from_millis(200));
+        let seen=SEEN.lock().unwrap().clone();assert_eq!(seen.iter().map(|s|s.0).collect::<Vec<_>>(),vec![WM_LBUTTONDOWN,WM_LBUTTONUP]);
+        let held=seen[1].1-seen[0].1;println!("click held {held:?}");assert!(held>=Duration::from_millis(45)&&held<Duration::from_millis(150));
+        if crate::remote::gamepad::available(){for _ in 0..15{send(r#"{"type":"gamepad","buttons":4096,"lx":0.0,"ly":1.0,"rx":0.5,"ry":0.0,"lt":0.0,"rt":1.0}"#);std::thread::sleep(Duration::from_millis(100));}send(r#"{"type":"gamepadstop"}"#);std::thread::sleep(Duration::from_millis(100));}
+        else{println!("no ViGEmBus: pad not tested");}
+    }
     #[test]fn pending_view_preserves_authorized_foreground_input_and_atomic_mixed_sequences(){
         let event=ControlEvent::Seq{events:vec![ControlEvent::Keydown{name:"ctrl".into()},ControlEvent::Text{value:"日本語😀".into()},ControlEvent::Keyup{name:"ctrl".into()},ControlEvent::Gamepadstop]};
         let mut delivered=Vec::new();dispatch_pending(event,true,&mut |event|delivered.push(event));assert!(matches!(&delivered[..],[ControlEvent::Seq{events}]if events.len()==4));
